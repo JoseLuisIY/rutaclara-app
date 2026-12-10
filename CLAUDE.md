@@ -70,7 +70,7 @@ Callao → Lima Metropolitana → todo Perú → internacional.
 | Ruteo | Valhalla (demo público al inicio, autohospedado gratis más adelante) | Único de los 3 motores libres con guía nativa a nivel de carril |
 | Búsqueda/geocoding | Nominatim | Gratis, basado en OSM |
 | Radares/cámaras/peajes | Overpass API (consulta de datos de OSM) | Gratis, sin key; mismos tags que usa toda la comunidad OSM |
-| Backend de reportes | Supabase (plan gratis) | Postgres + PostGIS nativo para consultas geoespaciales de reportes |
+| Backend de reportes | Supabase (plan gratis) | Postgres con API REST automática, sin SDK ni servidor propio |
 | GPS | `geolocator` | Multiplataforma, maneja permisos Android/iOS |
 | Voz (guía de carriles/maniobras) | `flutter_tts` | Usa el motor de texto a voz que ya trae el teléfono, sin servidor ni costo |
 | CI/CD | GitHub Actions (`build-apk.yml`) | Compila, analiza, testea y publica el APK en cada push |
@@ -82,6 +82,70 @@ locales).
 
 minSdk Android: 24 (lo exige `maplibre_gl`; igual cubre Android 8+ de sobra).
 JDK 21, Flutter 3.50.2 (stable).
+
+## Backend de reportes (Supabase) — pendiente de crear
+
+Los reportes de la comunidad (función 5) necesitan guardarse en un solo
+lugar compartido por todos los que usan la app (no solo en tu celular).
+Para eso usamos **Supabase**, que tiene un plan gratis para siempre (sin
+tarjeta de crédito) con una base de datos Postgres y una API lista para
+usar. Esto hay que crearlo una sola vez:
+
+1. Entra a **supabase.com** → "Start your project" → crea una cuenta
+   gratis (con Google o con correo).
+2. "New project": nombre `rutaclara`, elige una contraseña para la base de
+   datos (guárdala, no se la pases a Claude) y la región más cercana a
+   Perú que ofrezca. Espera ~2 minutos a que se cree.
+3. En el menú lateral, entra a **SQL Editor** → "New query", pega esto y
+   dale "Run":
+
+   ```sql
+   create extension if not exists pgcrypto;
+
+   create table public.reports (
+     id uuid primary key default gen_random_uuid(),
+     type text not null check (type in ('traffic','accident','police','pothole')),
+     lat double precision not null,
+     lon double precision not null,
+     confirmations int not null default 0,
+     created_at timestamptz not null default now(),
+     expires_at timestamptz not null default (now() + interval '3 hours')
+   );
+
+   alter table public.reports enable row level security;
+
+   create policy "Cualquiera puede ver reportes vigentes"
+     on public.reports for select
+     using (expires_at > now());
+
+   create policy "Cualquiera puede crear reportes"
+     on public.reports for insert
+     with check (true);
+
+   create or replace function public.confirm_report(report_id uuid)
+   returns void
+   language sql
+   security definer
+   as $$
+     update public.reports
+     set confirmations = confirmations + 1,
+         expires_at = greatest(expires_at, now() + interval '30 minutes')
+     where id = report_id;
+   $$;
+
+   grant execute on function public.confirm_report(uuid) to anon;
+   ```
+
+4. Ve a **Settings → API**. Copia dos cosas: **Project URL** (algo como
+   `https://xxxxx.supabase.co`) y la **anon public key** (una clave
+   larga). Esto **no es una contraseña secreta** — está hecho para ir
+   dentro de apps de celular, la seguridad real la dan las reglas que
+   acabamos de crear — así que se puede pasar por chat sin problema.
+5. Pásame esos dos datos y yo los conecto en el código
+   (`lib/features/navigation/services/supabase_config.dart`).
+
+Mientras esto no esté hecho, el botón de reportar funciona en la app pero
+no guarda nada (no se pierde información, solo falta conectarlo).
 
 ## Las 9 funciones del producto (se construyen por fases, no todas juntas)
 
@@ -176,7 +240,18 @@ JDK 21, Flutter 3.50.2 (stable).
     de prueba real en el Redmi, en una vía que sí tenga el dato.*
   - [ ] **2d** — Vista ampliada 3D de cruces complicados (óvalos,
     intercambios viales).
-- [ ] **Fase 3** — Reportes de la comunidad + alertas de lugares cerrados.
+- [~] **Fase 3** — Reportes de la comunidad + alertas de lugares cerrados.
+  - [~] **3a** — Botón de reportar (ícono de alerta, estilo Waze) abre una
+    hoja para elegir Tráfico / Accidente / Policía / Hueco, y lo manda con
+    tu posición GPS actual al backend. *Construido y compilando bien, pero
+    por ahora no guarda nada de verdad*: falta crear el proyecto gratis de
+    Supabase (ver sección nueva "Backend de reportes (Supabase)" más abajo)
+    y pasarme la URL y la llave para conectarlo. Sin eso, el botón funciona
+    pero no pasa nada (no se pierde ningún reporte, simplemente no hay
+    dónde guardarlo todavía).
+  - [ ] **3b** — Ver los reportes de otros en el mapa + botón "sigue ahí"
+    para confirmarlos (y que no se pierdan tan rápido).
+  - [ ] **3c** — Alertas de lugares cerrados (vías y negocios).
 - [ ] **Fase 4** — Mapas offline, optimización de rendimiento, compartir
   viaje por WhatsApp.
 - [ ] **Fase 5** — Pruebas en pistas reales del Callao y Lima, publicación
@@ -184,12 +259,13 @@ JDK 21, Flutter 3.50.2 (stable).
 
 ## Dónde estamos ahora
 
-**Fase 1 (a, b, c, d) construida y compilando bien en CI.** Entrando a la
-**Fase 2** con el primer paso (2a, navegación en curso) ya construido.
-Varias cosas están pendientes de que el usuario las pruebe moviéndose en
-auto/moto en el Redmi: el velocímetro (1c), los avisos de radares/peajes
-(1c) y ahora la navegación en curso con cámara 3D y recálculo automático
-(2a).
+**Fase 1 (a, b, c, d) y Fase 2 (a, b, c) construidas y compilando bien en
+CI.** Entrando a la **Fase 3** con el botón de reportar ya construido
+(3a), pero necesita que el usuario cree el proyecto gratis de Supabase
+(ver sección de arriba) para empezar a guardar los reportes de verdad.
+Varias cosas están pendientes de probarse en movimiento real (auto/moto)
+en el Redmi: velocímetro y radares/peajes (1c), navegación en curso con
+voz y carriles (2a/2b/2c).
 
 ## Cómo descargar el APK
 

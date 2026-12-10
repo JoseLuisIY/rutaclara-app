@@ -5,10 +5,12 @@ import 'package:geolocator/geolocator.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'models/community_report.dart';
 import 'models/place_suggestion.dart';
 import 'models/route_result.dart';
 import 'services/favorites_service.dart';
 import 'services/geocoding_service.dart';
+import 'services/reports_service.dart';
 import 'services/routing_service.dart';
 import 'widgets/camera_alert_banner.dart';
 import 'widgets/navigation_overlay.dart';
@@ -125,6 +127,7 @@ class _NavigationMapState extends State<_NavigationMap> {
   final _geocodingService = GeocodingService();
   final _routingService = RoutingService();
   final _favoritesService = FavoritesService();
+  final _reportsService = ReportsService();
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
 
@@ -267,6 +270,66 @@ class _NavigationMapState extends State<_NavigationMap> {
       SystemNavigator.pop();
     }
   }
+
+  /// Abre la hoja para reportar un incidente (tráfico, accidente, policía,
+  /// hueco) en la posición actual del GPS, estilo Waze.
+  Future<void> _openReportSheet(BuildContext context) async {
+    final type = await showModalBottomSheet<ReportType>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Column(
+            mainAxisSize: .min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  '¿Qué quieres reportar?',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (final reportType in ReportType.values)
+                ListTile(
+                  leading: Icon(_reportIcon(reportType)),
+                  title: Text(reportType.label),
+                  onTap: () => Navigator.pop(context, reportType),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (type == null) return;
+
+    try {
+      final position = await Geolocator.getCurrentPosition();
+      await _reportsService.create(
+        type,
+        LatLng(position.latitude, position.longitude),
+      );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Reporte enviado, gracias')),
+        );
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo enviar el reporte')),
+        );
+      }
+    }
+  }
+
+  IconData _reportIcon(ReportType type) => switch (type) {
+    ReportType.traffic => Icons.traffic_rounded,
+    ReportType.accident => Icons.car_crash_rounded,
+    ReportType.police => Icons.local_police_rounded,
+    ReportType.pothole => Icons.report_problem_rounded,
+  };
 
   Future<void> _saveFavorite(_FavoriteKey key, PlaceSuggestion place) async {
     switch (key) {
@@ -600,6 +663,18 @@ class _NavigationMapState extends State<_NavigationMap> {
               : (_routeOptions.isEmpty ? 200 : 150),
           child: SafeArea(child: const Speedometer()),
         ),
+        if (!_navigating)
+          Positioned(
+            right: 16,
+            bottom: _routeOptions.isEmpty ? 200 : 150,
+            child: SafeArea(
+              child: FloatingActionButton(
+                heroTag: 'report',
+                onPressed: () => _openReportSheet(context),
+                child: const Icon(Icons.add_alert_rounded),
+              ),
+            ),
+          ),
         if (_loadingRoute)
           const Positioned(
             top: 80,
