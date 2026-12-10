@@ -128,10 +128,14 @@ JDK 21, Flutter 3.50.2 (stable).
   con límite de la vía. Dividida en sub-fases:
   - [x] **1a** — Mapa 3D (MapLibre + OpenFreeMap, estilo "bright") + posición
     GPS en vivo. *Probado y confirmado en el Redmi.*
-  - [~] **1b** — Buscador de destino (Nominatim) + ruta básica (Valhalla) +
-    hora de llegada. *Compilado y firmado correctamente; pendiente de
-    confirmación de prueba en el Redmi.*
-  - [ ] **1c** — Velocímetro con límite de la vía (maxspeed de OSM).
+  - [x] **1b** — Buscador de destino (Nominatim) + ruta básica (Valhalla) +
+    hora de llegada. Cada sugerencia se ve como un pin en el mapa (no solo
+    en una lista), con botón "x" para borrar rápido. *Probado y confirmado
+    en el Redmi.*
+  - [~] **1c** — Velocímetro con límite de la vía (maxspeed de OSM, vía
+    `/locate` de Valhalla). Rojo + vibración si se excede. *Compilado y
+    firmado correctamente; pendiente de confirmación de prueba en el
+    Redmi (requiere moverse en auto o moto para ver la velocidad real).*
 - [ ] **Fase 2** — Guía de carriles con voz + vista de cruces complicados.
 - [ ] **Fase 3** — Reportes de la comunidad + alertas de lugares cerrados.
 - [ ] **Fase 4** — Mapas offline, optimización de rendimiento, compartir
@@ -141,11 +145,11 @@ JDK 21, Flutter 3.50.2 (stable).
 
 ## Dónde estamos ahora
 
-**Fase 1a confirmada por el usuario.** **Fase 1b construida y compilando
-bien en CI** (buscador de direcciones, cálculo de ruta, línea de ruta +
-marcador de destino en el mapa, tarjeta de distancia/duración/hora de
-llegada). Falta que el usuario la pruebe en su Redmi y confirme antes de
-pasar a la Fase 1c.
+**Fase 1a y 1b confirmadas por el usuario.** **Fase 1c construida y
+compilando bien en CI**: velocímetro flotante que muestra la velocidad GPS
+actual y el límite de la vía (cuando OpenStreetMap lo tiene etiquetado),
+se pone rojo y vibra una vez si se excede. Falta que el usuario la pruebe
+moviéndose en auto/moto y confirme antes de pasar a la Fase 2.
 
 ## Cómo descargar el APK
 

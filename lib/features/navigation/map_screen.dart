@@ -8,6 +8,7 @@ import 'models/place_suggestion.dart';
 import 'models/route_result.dart';
 import 'services/geocoding_service.dart';
 import 'services/routing_service.dart';
+import 'widgets/speedometer.dart';
 
 /// Estilo de mapa gratuito, sin API key, provisto por OpenFreeMap.
 /// https://openfreemap.org — sin límite de uso, ideal para la regla
@@ -372,6 +373,11 @@ class _NavigationMapState extends State<_NavigationMap> {
               (symbol) => _handleSuggestionMarkerTapped(symbol.data),
             );
           },
+        ),
+        Positioned(
+          left: 12,
+          bottom: _route == null ? 24 : 150,
+          child: SafeArea(child: const Speedometer()),
         ),
         SafeArea(
           child: Padding(
