@@ -8,6 +8,7 @@ import 'models/place_suggestion.dart';
 import 'models/route_result.dart';
 import 'services/geocoding_service.dart';
 import 'services/routing_service.dart';
+import 'widgets/camera_alert_banner.dart';
 import 'widgets/speedometer.dart';
 
 /// Estilo de mapa gratuito, sin API key, provisto por OpenFreeMap.
@@ -391,6 +392,8 @@ class _NavigationMapState extends State<_NavigationMap> {
                   onClear: _clearSearch,
                   searching: _searching,
                 ),
+                const SizedBox(height: 8),
+                const CameraAlertBanner(),
                 if (_suggestions.isNotEmpty)
                   _SuggestionsList(
                     suggestions: _suggestions,

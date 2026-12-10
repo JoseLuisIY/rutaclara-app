@@ -68,7 +68,8 @@ Callao → Lima Metropolitana → todo Perú → internacional.
 | Tiles | OpenFreeMap (`tiles.openfreemap.org`) | Gratis sin límite, sin key, sin tarjeta |
 | Datos de carriles/velocidad | Tags de OpenStreetMap (`lanes`, `turn:lanes`, `maxspeed`) | Única fuente abierta y gratis con ese detalle |
 | Ruteo | Valhalla (demo público al inicio, autohospedado gratis más adelante) | Único de los 3 motores libres con guía nativa a nivel de carril |
-| Búsqueda/geocoding | Nominatim o Photon (planeado para Fase 1b) | Gratis, basado en OSM |
+| Búsqueda/geocoding | Nominatim | Gratis, basado en OSM |
+| Radares/cámaras/peajes | Overpass API (consulta de datos de OSM) | Gratis, sin key; mismos tags que usa toda la comunidad OSM |
 | Backend de reportes | Supabase (plan gratis) | Postgres + PostGIS nativo para consultas geoespaciales de reportes |
 | GPS | `geolocator` | Multiplataforma, maneja permisos Android/iOS |
 | CI/CD | GitHub Actions (`build-apk.yml`) | Compila, analiza, testea y publica el APK en cada push |
@@ -133,9 +134,11 @@ JDK 21, Flutter 3.50.2 (stable).
     en una lista), con botón "x" para borrar rápido. *Probado y confirmado
     en el Redmi.*
   - [~] **1c** — Velocímetro con límite de la vía (maxspeed de OSM, vía
-    `/locate` de Valhalla). Rojo + vibración si se excede. *Compilado y
-    firmado correctamente; pendiente de confirmación de prueba en el
-    Redmi (requiere moverse en auto o moto para ver la velocidad real).*
+    `/locate` de Valhalla). Rojo + vibración si se excede. Además, aviso
+    de radares de velocidad, cámaras de semáforo y peajes cercanos (datos
+    de OSM vía Overpass). *Compilado y firmado correctamente; pendiente
+    de confirmación de prueba en el Redmi (requiere moverse en auto o
+    moto para ver la velocidad real).*
 - [ ] **Fase 2** — Guía de carriles con voz + vista de cruces complicados.
 - [ ] **Fase 3** — Reportes de la comunidad + alertas de lugares cerrados.
 - [ ] **Fase 4** — Mapas offline, optimización de rendimiento, compartir
