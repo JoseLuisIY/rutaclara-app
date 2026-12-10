@@ -144,6 +144,14 @@ JDK 21, Flutter 3.50.2 (stable).
     de OSM vía Overpass). *Compilado y firmado correctamente; pendiente
     de confirmación de prueba en el Redmi (requiere moverse en auto o
     moto para ver la velocidad real).*
+  - [x] **1d** — Menú (ícono de hamburguesa, arriba a la izquierda) con la
+    opción **Apagar**, estilo Waze: confirma con un diálogo
+    ("¿Quieres apagar RutaClara?", Cancelar/Apagar) antes de cerrar la
+    app. Solo se construyó esta opción (no las demás del menú de Waze,
+    como Ajustes o Viajes planeados, porque aún no existen funciones reales
+    detrás de ellas). En Android cierra la app de verdad; en iPhone no se
+    podrá replicar igual porque Apple no deja que una app se cierre sola
+    (se avisa al usuario cuando construyamos la versión iOS).
 - [ ] **Fase 2** — Guía de carriles con voz + vista de cruces complicados.
 - [ ] **Fase 3** — Reportes de la comunidad + alertas de lugares cerrados.
 - [ ] **Fase 4** — Mapas offline, optimización de rendimiento, compartir

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:geolocator/geolocator.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -236,6 +237,33 @@ class _NavigationMapState extends State<_NavigationMap> {
 
     setState(() => _pickingFavorite = key);
     _searchFocusNode.requestFocus();
+  }
+
+  /// Menú (ícono de hamburguesa) → "Apagar": confirma antes de cerrar la
+  /// app, igual que Waze. En Android cierra la app de verdad; en iPhone
+  /// Apple no permite que una app se cierre a sí misma, así que ahí el
+  /// botón no hará lo mismo (se lo explicamos al usuario aparte).
+  Future<void> _confirmExit(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Apagar'),
+        content: const Text('¿Quieres apagar RutaClara?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Apagar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      SystemNavigator.pop();
+    }
   }
 
   Future<void> _saveFavorite(_FavoriteKey key, PlaceSuggestion place) async {
@@ -515,7 +543,27 @@ class _NavigationMapState extends State<_NavigationMap> {
           child: SafeArea(
             child: Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: CameraAlertBanner(),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Material(
+                    color: Colors.white,
+                    shape: const CircleBorder(),
+                    elevation: 2,
+                    child: PopupMenuButton<String>(
+                      icon: const Icon(Icons.menu_rounded, color: Colors.black87),
+                      onSelected: (value) {
+                        if (value == 'apagar') _confirmExit(context);
+                      },
+                      itemBuilder: (context) => const [
+                        PopupMenuItem(value: 'apagar', child: Text('Apagar')),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(child: CameraAlertBanner()),
+                ],
+              ),
             ),
           ),
         ),
