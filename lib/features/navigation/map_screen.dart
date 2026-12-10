@@ -632,6 +632,7 @@ class _NavigationMapState extends State<_NavigationMap> {
               selectedIndex: _selectedRouteIndex,
               onSelect: _selectRoute,
               onStartNavigation: _startNavigation,
+              onClose: _clearSearch,
             ),
           )
         else
@@ -1003,12 +1004,14 @@ class _EtaCard extends StatelessWidget {
     required this.selectedIndex,
     required this.onSelect,
     required this.onStartNavigation,
+    required this.onClose,
   });
 
   final List<RouteResult> routes;
   final int selectedIndex;
   final ValueChanged<int> onSelect;
   final VoidCallback onStartNavigation;
+  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -1027,6 +1030,20 @@ class _EtaCard extends StatelessWidget {
           child: Column(
             mainAxisSize: .min,
             children: [
+              Row(
+                mainAxisAlignment: .spaceBetween,
+                children: [
+                  Text(
+                    'Tu ruta',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded),
+                    tooltip: 'Elegir otro destino',
+                    onPressed: onClose,
+                  ),
+                ],
+              ),
               if (routes.length > 1) ...[
                 _RouteOptionsRow(
                   routes: routes,
