@@ -228,6 +228,20 @@ class _NavigationMapState extends State<_NavigationMap> {
     );
   }
 
+  void _clearSearch() {
+    _debounce?.cancel();
+    _searchController.clear();
+    setState(() {
+      _suggestions = const [];
+      _searchFailed = false;
+      _noResults = false;
+      _route = null;
+      _errorMessage = null;
+    });
+    _mapController?.clearLines();
+    _mapController?.clearCircles();
+  }
+
   LatLngBounds _boundsFor(List<LatLng> points) {
     var minLat = points.first.latitude;
     var maxLat = points.first.latitude;
@@ -274,6 +288,7 @@ class _NavigationMapState extends State<_NavigationMap> {
                 _SearchBar(
                   controller: _searchController,
                   onChanged: _onQueryChanged,
+                  onClear: _clearSearch,
                   searching: _searching,
                 ),
                 if (_suggestions.isNotEmpty)
@@ -327,15 +342,19 @@ class _SearchBar extends StatelessWidget {
   const _SearchBar({
     required this.controller,
     required this.onChanged,
+    required this.onClear,
     required this.searching,
   });
 
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
   final bool searching;
 
   @override
   Widget build(BuildContext context) {
+    final showClear = !searching && controller.text.isNotEmpty;
+
     return Material(
       elevation: 3,
       borderRadius: BorderRadius.circular(16),
@@ -353,6 +372,11 @@ class _SearchBar extends StatelessWidget {
                     height: 16,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   ),
+                )
+              : showClear
+              ? IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: onClear,
                 )
               : null,
           border: InputBorder.none,
