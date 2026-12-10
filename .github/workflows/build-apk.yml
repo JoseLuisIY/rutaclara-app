@@ -28,6 +28,9 @@ jobs:
           flutter-version: '3.50.2'
           cache: true
 
+      - name: Configurar caché de Gradle
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Descargar dependencias del proyecto
         run: flutter pub get
 
@@ -38,7 +41,12 @@ jobs:
         run: flutter test
 
       - name: Compilar APK (release)
-        run: flutter build apk --release
+        uses: nick-fields/retry@v3
+        with:
+          timeout_minutes: 15
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: flutter build apk --release
 
       - name: Subir APK como artefacto descargable
         uses: actions/upload-artifact@v4
