@@ -126,10 +126,11 @@ JDK 21, Flutter 3.50.2 (stable).
   Actions que genera el APK. App vacía instalable.
 - [~] **Fase 1** — Mapa 3D + GPS + buscador + ruta básica + ETA + velocímetro
   con límite de la vía. Dividida en sub-fases:
-  - [~] **1a** — Mapa 3D (MapLibre + OpenFreeMap) + posición GPS en vivo.
-    *Compilado y firmado correctamente; pendiente de confirmación de prueba
-    en el Redmi.*
-  - [ ] **1b** — Buscador de destino + ruta básica + hora de llegada.
+  - [x] **1a** — Mapa 3D (MapLibre + OpenFreeMap, estilo "bright") + posición
+    GPS en vivo. *Probado y confirmado en el Redmi.*
+  - [~] **1b** — Buscador de destino (Nominatim) + ruta básica (Valhalla) +
+    hora de llegada. *Compilado y firmado correctamente; pendiente de
+    confirmación de prueba en el Redmi.*
   - [ ] **1c** — Velocímetro con límite de la vía (maxspeed de OSM).
 - [ ] **Fase 2** — Guía de carriles con voz + vista de cruces complicados.
 - [ ] **Fase 3** — Reportes de la comunidad + alertas de lugares cerrados.
@@ -140,9 +141,11 @@ JDK 21, Flutter 3.50.2 (stable).
 
 ## Dónde estamos ahora
 
-**Fase 1a construida y compilando bien en CI.** Falta que el usuario la
-pruebe en su Redmi (mapa 3D + punto de GPS en vivo) y confirme antes de
-pasar a la Fase 1b.
+**Fase 1a confirmada por el usuario.** **Fase 1b construida y compilando
+bien en CI** (buscador de direcciones, cálculo de ruta, línea de ruta +
+marcador de destino en el mapa, tarjeta de distancia/duración/hora de
+llegada). Falta que el usuario la pruebe en su Redmi y confirme antes de
+pasar a la Fase 1c.
 
 ## Cómo descargar el APK
 
