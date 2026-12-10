@@ -249,8 +249,13 @@ no guarda nada (no se pierde información, solo falta conectarlo).
     y pasarme la URL y la llave para conectarlo. Sin eso, el botón funciona
     pero no pasa nada (no se pierde ningún reporte, simplemente no hay
     dónde guardarlo todavía).
-  - [ ] **3b** — Ver los reportes de otros en el mapa + botón "sigue ahí"
-    para confirmarlos (y que no se pierdan tan rápido).
+  - [~] **3b** — Los reportes de otros aparecen como puntos de color en el
+    mapa (naranja tráfico, rojo accidente, azul policía, marrón hueco), se
+    actualizan solos cada 45 s, y al tocar uno sale un botón **"Sigue
+    ahí"** para confirmarlo (eso además le da 30 minutos más de vida al
+    reporte). *Construido y compilando bien; depende de lo mismo que 3a*
+    (necesita el proyecto de Supabase conectado para tener datos que
+    mostrar).
   - [ ] **3c** — Alertas de lugares cerrados (vías y negocios).
 - [ ] **Fase 4** — Mapas offline, optimización de rendimiento, compartir
   viaje por WhatsApp.

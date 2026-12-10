@@ -136,6 +136,10 @@ class _NavigationMapState extends State<_NavigationMap> {
   List<PlaceSuggestion> _suggestions = const [];
   List<Circle> _suggestionCircles = const [];
   List<Symbol> _suggestionSymbols = const [];
+  List<Circle> _reportCircles = const [];
+  List<Symbol> _reportMarkerSymbols = const [];
+  List<CommunityReport> _reports = const [];
+  Timer? _reportsTimer;
   List<RouteResult> _routeOptions = const [];
   int _selectedRouteIndex = 0;
   LatLng? _destination;
@@ -161,6 +165,7 @@ class _NavigationMapState extends State<_NavigationMap> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _reportsTimer?.cancel();
     _searchController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
@@ -456,12 +461,122 @@ class _NavigationMapState extends State<_NavigationMap> {
     );
   }
 
-  void _handleSuggestionMarkerTapped(Map<String, dynamic>? data) {
-    final index = data?['suggestionIndex'] as int?;
-    if (index != null && index < _suggestions.length) {
-      _onSuggestionTap(_suggestions[index]);
+  void _handleMapMarkerTapped(Map<String, dynamic>? data) {
+    final suggestionIndex = data?['suggestionIndex'] as int?;
+    if (suggestionIndex != null && suggestionIndex < _suggestions.length) {
+      _onSuggestionTap(_suggestions[suggestionIndex]);
+      return;
+    }
+    final reportId = data?['reportId'] as String?;
+    if (reportId != null) {
+      _handleReportMarkerTapped(reportId);
     }
   }
+
+  void _handleReportMarkerTapped(String reportId) {
+    CommunityReport? report;
+    for (final r in _reports) {
+      if (r.id == reportId) {
+        report = r;
+        break;
+      }
+    }
+    if (report == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${report.type.label} · ${report.confirmations} confirmaciones'),
+        action: SnackBarAction(
+          label: 'Sigue ahí',
+          onPressed: () => _confirmReport(reportId),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmReport(String reportId) async {
+    try {
+      await _reportsService.confirm(reportId);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Gracias por confirmar')),
+        );
+      }
+      await _refreshReports();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo confirmar')),
+        );
+      }
+    }
+  }
+
+  Future<void> _refreshReports() async {
+    if (!_reportsService.isConfigured) return;
+    try {
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.low),
+      );
+      final center = LatLng(position.latitude, position.longitude);
+      final reports = await _reportsService.nearby(center);
+      if (mounted) setState(() => _reports = reports);
+      await _drawReportMarkers(reports);
+    } catch (_) {
+      // Sin conexión momentánea: se reintenta en el próximo ciclo.
+    }
+  }
+
+  Future<void> _drawReportMarkers(List<CommunityReport> reports) async {
+    final controller = _mapController;
+    if (controller == null) return;
+
+    if (_reportCircles.isNotEmpty) await controller.removeCircles(_reportCircles);
+    if (_reportMarkerSymbols.isNotEmpty) {
+      await controller.removeSymbols(_reportMarkerSymbols);
+    }
+
+    final circles = <Circle>[];
+    final symbols = <Symbol>[];
+    for (final report in reports) {
+      final data = {'reportId': report.id};
+      circles.add(
+        await controller.addCircle(
+          CircleOptions(
+            geometry: report.location,
+            circleColor: _reportColor(report.type),
+            circleRadius: 8,
+            circleStrokeColor: '#FFFFFF',
+            circleStrokeWidth: 1.5,
+          ),
+          data,
+        ),
+      );
+      symbols.add(
+        await controller.addSymbol(
+          SymbolOptions(
+            geometry: report.location,
+            textField: report.type.label,
+            textSize: 11,
+            textColor: '#202124',
+            textHaloColor: '#FFFFFF',
+            textHaloWidth: 1.2,
+            textOffset: const Offset(0, 1.3),
+            textAnchor: 'top',
+          ),
+          data,
+        ),
+      );
+    }
+    _reportCircles = circles;
+    _reportMarkerSymbols = symbols;
+  }
+
+  String _reportColor(ReportType type) => switch (type) {
+    ReportType.traffic => '#FB8C00',
+    ReportType.accident => '#D93025',
+    ReportType.police => '#1A73E8',
+    ReportType.pothole => '#6D4C41',
+  };
 
   /// Dibuja todas las rutas calculadas: la elegida resaltada en azul y
   /// encima de las demás, las otras en gris más fino. Tocar una ruta gris
@@ -476,6 +591,10 @@ class _NavigationMapState extends State<_NavigationMap> {
 
     await controller.clearLines();
     await controller.clearCircles();
+    // clearCircles() también borra los puntos de los reportes de la
+    // comunidad; los volvemos a pedir y dibujar después.
+    _reportCircles = const [];
+    _reportMarkerSymbols = const [];
 
     for (var i = 0; i < routes.length; i++) {
       if (i == selectedIndex) continue;
@@ -516,6 +635,7 @@ class _NavigationMapState extends State<_NavigationMap> {
         bottom: 220,
       ),
     );
+    await _drawReportMarkers(_reports);
   }
 
   void _handleRouteLineTapped(Map<String, dynamic>? data) {
@@ -574,6 +694,9 @@ class _NavigationMapState extends State<_NavigationMap> {
     _clearSuggestionMarkers();
     _mapController?.clearLines();
     _mapController?.clearCircles();
+    _reportCircles = const [];
+    _reportMarkerSymbols = const [];
+    _drawReportMarkers(_reports);
   }
 
   LatLngBounds _boundsFor(List<LatLng> points) {
@@ -614,13 +737,18 @@ class _NavigationMapState extends State<_NavigationMap> {
           onMapCreated: (controller) {
             _mapController = controller;
             controller.onCircleTapped.add(
-              (circle) => _handleSuggestionMarkerTapped(circle.data),
+              (circle) => _handleMapMarkerTapped(circle.data),
             );
             controller.onSymbolTapped.add(
-              (symbol) => _handleSuggestionMarkerTapped(symbol.data),
+              (symbol) => _handleMapMarkerTapped(symbol.data),
             );
             controller.onLineTapped.add(
               (line) => _handleRouteLineTapped(line.data),
+            );
+            _refreshReports();
+            _reportsTimer = Timer.periodic(
+              const Duration(seconds: 45),
+              (_) => _refreshReports(),
             );
           },
         ),
