@@ -1,7 +1,7 @@
 import 'package:maplibre_gl/maplibre_gl.dart';
 
 /// Tipo de incidente que un usuario puede reportar, estilo Waze.
-enum ReportType { traffic, accident, police, pothole }
+enum ReportType { traffic, accident, police, pothole, closedRoad }
 
 extension ReportTypeLabel on ReportType {
   String get label => switch (this) {
@@ -9,6 +9,7 @@ extension ReportTypeLabel on ReportType {
     ReportType.accident => 'Accidente',
     ReportType.police => 'Policía',
     ReportType.pothole => 'Hueco',
+    ReportType.closedRoad => 'Vía cerrada',
   };
 
   /// Texto que manda la app al backend (columna `type` en Supabase).
@@ -17,7 +18,12 @@ extension ReportTypeLabel on ReportType {
     ReportType.accident => 'accident',
     ReportType.police => 'police',
     ReportType.pothole => 'pothole',
+    ReportType.closedRoad => 'closed_road',
   };
+
+  /// Las vías cerradas se evitan al calcular rutas (ver
+  /// [RoutingService.getRoutes]); las demás solo se muestran como aviso.
+  bool get blocksRoutes => this == ReportType.closedRoad;
 }
 
 /// Un reporte de la comunidad ya guardado, tal como lo devuelve el backend.

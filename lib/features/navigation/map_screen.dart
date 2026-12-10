@@ -334,6 +334,7 @@ class _NavigationMapState extends State<_NavigationMap> {
     ReportType.accident => Icons.car_crash_rounded,
     ReportType.police => Icons.local_police_rounded,
     ReportType.pothole => Icons.report_problem_rounded,
+    ReportType.closedRoad => Icons.block_rounded,
   };
 
   Future<void> _saveFavorite(_FavoriteKey key, PlaceSuggestion place) async {
@@ -366,6 +367,7 @@ class _NavigationMapState extends State<_NavigationMap> {
       final routes = await _routingService.getRoutes(
         origin,
         destination.location,
+        excludeLocations: _closedRoadLocations(),
       );
       await _drawRoutes(destination.location, routes, 0);
       if (mounted) {
@@ -571,11 +573,17 @@ class _NavigationMapState extends State<_NavigationMap> {
     _reportMarkerSymbols = symbols;
   }
 
+  List<LatLng> _closedRoadLocations() => [
+    for (final report in _reports)
+      if (report.type.blocksRoutes) report.location,
+  ];
+
   String _reportColor(ReportType type) => switch (type) {
     ReportType.traffic => '#FB8C00',
     ReportType.accident => '#D93025',
     ReportType.police => '#1A73E8',
     ReportType.pothole => '#6D4C41',
+    ReportType.closedRoad => '#B71C1C',
   };
 
   /// Dibuja todas las rutas calculadas: la elegida resaltada en azul y
@@ -824,6 +832,7 @@ class _NavigationMapState extends State<_NavigationMap> {
             destination: _destination!,
             mapController: _mapController!,
             onEnd: _stopNavigation,
+            avoidLocations: _closedRoadLocations(),
           )
         else if (_routeOptions.isNotEmpty)
           Positioned(

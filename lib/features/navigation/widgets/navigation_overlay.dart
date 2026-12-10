@@ -25,12 +25,17 @@ class NavigationOverlay extends StatefulWidget {
     required this.destination,
     required this.mapController,
     required this.onEnd,
+    this.avoidLocations = const [],
   });
 
   final RouteResult initialRoute;
   final LatLng destination;
   final MapLibreMapController mapController;
   final VoidCallback onEnd;
+
+  /// Vías cerradas (reportadas por la comunidad) a evitar si hay que
+  /// recalcular la ruta en curso.
+  final List<LatLng> avoidLocations;
 
   @override
   State<NavigationOverlay> createState() => _NavigationOverlayState();
@@ -153,7 +158,11 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
   Future<void> _reroute(LatLng current) async {
     setState(() => _rerouting = true);
     try {
-      final routes = await _routingService.getRoutes(current, widget.destination);
+      final routes = await _routingService.getRoutes(
+        current,
+        widget.destination,
+        excludeLocations: widget.avoidLocations,
+      );
       if (routes.isNotEmpty && mounted) {
         setState(() {
           _route = routes.first;

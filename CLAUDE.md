@@ -104,7 +104,7 @@ usar. Esto hay que crearlo una sola vez:
 
    create table public.reports (
      id uuid primary key default gen_random_uuid(),
-     type text not null check (type in ('traffic','accident','police','pothole')),
+     type text not null check (type in ('traffic','accident','police','pothole','closed_road')),
      lat double precision not null,
      lon double precision not null,
      confirmations int not null default 0,
@@ -256,7 +256,13 @@ no guarda nada (no se pierde información, solo falta conectarlo).
     reporte). *Construido y compilando bien; depende de lo mismo que 3a*
     (necesita el proyecto de Supabase conectado para tener datos que
     mostrar).
-  - [ ] **3c** — Alertas de lugares cerrados (vías y negocios).
+  - [~] **3c** — Vías cerradas: se reportan con el mismo botón de arriba
+    (nueva opción "Vía cerrada", ícono rojo de prohibido) y la app las
+    evita solas al calcular cualquier ruta nueva o al recalcular en plena
+    navegación (`exclude_locations` de Valhalla). *Construido y
+    compilando bien; depende de Supabase igual que 3a/3b.* Negocios
+    cerrados (con horario de OpenStreetMap) queda para un paso aparte,
+    es más complejo (hay que interpretar los horarios etiquetados).
 - [ ] **Fase 4** — Mapas offline, optimización de rendimiento, compartir
   viaje por WhatsApp.
 - [ ] **Fase 5** — Pruebas en pistas reales del Callao y Lima, publicación

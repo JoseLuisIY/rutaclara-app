@@ -19,7 +19,14 @@ class RoutingService {
 
   /// Pide hasta 2 rutas alternativas además de la principal (la más
   /// rápida), y devuelve la lista ordenada de más rápida a más lenta.
-  Future<List<RouteResult>> getRoutes(LatLng origin, LatLng destination) async {
+  /// [excludeLocations] son puntos a evitar (vías cerradas reportadas por
+  /// la comunidad): Valhalla los ubica en la vía más cercana y la excluye
+  /// del cálculo.
+  Future<List<RouteResult>> getRoutes(
+    LatLng origin,
+    LatLng destination, {
+    List<LatLng> excludeLocations = const [],
+  }) async {
     final body = jsonEncode({
       'locations': [
         {'lat': origin.latitude, 'lon': origin.longitude},
@@ -30,6 +37,10 @@ class RoutingService {
       'alternates': 2,
       'language': 'es-ES',
       'turn_lanes': true,
+      if (excludeLocations.isNotEmpty)
+        'exclude_locations': [
+          for (final p in excludeLocations) {'lat': p.latitude, 'lon': p.longitude},
+        ],
     });
 
     final response = await http
