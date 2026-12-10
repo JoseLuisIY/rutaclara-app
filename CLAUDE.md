@@ -66,7 +66,7 @@ Callao → Lima Metropolitana → todo Perú → internacional.
 | Framework | Flutter (Android + iOS desde el día 1 en el código, Android primero en builds) | Un solo código, motor propio (Impeller) para fps estables en gama media |
 | Mapa 3D | MapLibre GL (`maplibre_gl`) | Motor nativo real, edificios 3D, sin API key, open source |
 | Tiles | OpenFreeMap (`tiles.openfreemap.org`) | Gratis sin límite, sin key, sin tarjeta |
-| Datos de carriles/velocidad | Tags de OpenStreetMap (`lanes`, `turn:lanes`, `maxspeed`) | Única fuente abierta y gratis con ese detalle |
+| Datos de carriles/velocidad | Tags de OpenStreetMap (`lanes`, `turn:lanes`, `maxspeed`), entregados por Valhalla (`turn_lanes: true`) | Única fuente abierta y gratis con ese detalle |
 | Ruteo | Valhalla (demo público al inicio, autohospedado gratis más adelante) | Único de los 3 motores libres con guía nativa a nivel de carril |
 | Búsqueda/geocoding | Nominatim | Gratis, basado en OSM |
 | Radares/cámaras/peajes | Overpass API (consulta de datos de OSM) | Gratis, sin key; mismos tags que usa toda la comunidad OSM |
@@ -167,8 +167,13 @@ JDK 21, Flutter 3.50.2 (stable).
     (voz nativa del teléfono vía `flutter_tts`, sin servidor ni costo) y un
     último aviso justo antes de girar. *Compilado y firmado
     correctamente; pendiente de prueba real en el Redmi.*
-  - [ ] **2c** — Guía de carriles en pantalla (qué carril tomar, con los
-    tags `turn:lanes` de OSM).
+  - [x] **2c** — Guía de carriles en pantalla: debajo del aviso de la
+    próxima maniobra aparecen los carriles de la vía (tag `turn:lanes` de
+    OSM, vía `turn_lanes: true` de Valhalla), resaltando cuál conviene
+    tomar y apagando los demás. Solo aparece cuando esa vía sí tiene el
+    dato en OpenStreetMap (verificado con una ruta real en Lima: 2 de 13
+    maniobras lo tenían). *Compilado y firmado correctamente; pendiente
+    de prueba real en el Redmi, en una vía que sí tenga el dato.*
   - [ ] **2d** — Vista ampliada 3D de cruces complicados (óvalos,
     intercambios viales).
 - [ ] **Fase 3** — Reportes de la comunidad + alertas de lugares cerrados.

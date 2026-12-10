@@ -5,9 +5,11 @@ import 'package:geolocator/geolocator.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/lane_guide.dart';
 import '../models/route_result.dart';
 import '../services/route_progress.dart';
 import '../services/routing_service.dart';
+import 'lane_guide_bar.dart';
 
 /// Distancias (en metros) a las que se avisa por voz la próxima maniobra,
 /// de más lejos a más cerca, como pide la Fase 2 del proyecto.
@@ -176,6 +178,13 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
     return maneuvers[progress.currentManeuverIndex].instruction;
   }
 
+  List<LaneGuide> _currentLanes() {
+    final progress = _progress;
+    final maneuvers = _route.maneuvers;
+    if (progress == null || maneuvers.isEmpty) return const [];
+    return maneuvers[progress.currentManeuverIndex].lanes;
+  }
+
   String _maneuverDistanceText() {
     final progress = _progress;
     if (progress == null) return '';
@@ -188,6 +197,7 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
   @override
   Widget build(BuildContext context) {
     final distanceText = _maneuverDistanceText();
+    final lanes = _currentLanes();
     return Stack(
       children: [
         Positioned(
@@ -201,43 +211,52 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
               elevation: 4,
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: .start,
                   children: [
-                    const Icon(Icons.turn_right_rounded, color: Colors.white, size: 32),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: .start,
-                        children: [
-                          if (distanceText.isNotEmpty)
-                            Text(
-                              distanceText,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 13,
+                    Row(
+                      children: [
+                        const Icon(Icons.turn_right_rounded, color: Colors.white, size: 32),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: .start,
+                            children: [
+                              if (distanceText.isNotEmpty)
+                                Text(
+                                  distanceText,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              Text(
+                                _maneuverText(),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                               ),
-                            ),
-                          Text(
-                            _maneuverText(),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+                              if (_rerouting)
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 4),
+                                  child: Text(
+                                    'Recalculando ruta…',
+                                    style: TextStyle(color: Colors.white70, fontSize: 12),
+                                  ),
+                                ),
+                            ],
                           ),
-                          if (_rerouting)
-                            const Padding(
-                              padding: EdgeInsets.only(top: 4),
-                              child: Text(
-                                'Recalculando ruta…',
-                                style: TextStyle(color: Colors.white70, fontSize: 12),
-                              ),
-                            ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
+                    if (lanes.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      LaneGuideBar(lanes: lanes),
+                    ],
                   ],
                 ),
               ),

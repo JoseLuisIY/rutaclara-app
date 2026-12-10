@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:maplibre_gl/maplibre_gl.dart';
 
+import '../models/lane_guide.dart';
 import '../models/maneuver_step.dart';
 import '../models/route_result.dart';
 import 'polyline_codec.dart';
@@ -28,6 +29,7 @@ class RoutingService {
       'units': 'kilometers',
       'alternates': 2,
       'language': 'es-ES',
+      'turn_lanes': true,
     });
 
     final response = await http
@@ -63,6 +65,14 @@ class RoutingService {
         ManeuverStep(
           instruction: (m as Map<String, dynamic>)['instruction'] as String,
           beginShapeIndex: m['begin_shape_index'] as int,
+          lanes: [
+            for (final l in (m['lanes'] as List? ?? const []))
+              LaneGuide(
+                directions: (l as Map<String, dynamic>)['directions'] as int,
+                valid: l['valid'] as int?,
+                active: l['active'] as int?,
+              ),
+          ],
         ),
     ];
 
