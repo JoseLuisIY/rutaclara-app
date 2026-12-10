@@ -22,7 +22,7 @@ class GeocodingService {
       queryParameters: {
         'format': 'jsonv2',
         'q': query,
-        'limit': '6',
+        'limit': '10',
         'countrycodes': 'pe',
         'accept-language': 'es',
       },
