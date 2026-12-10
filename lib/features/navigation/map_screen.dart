@@ -4,8 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 /// Estilo de mapa gratuito, sin API key, provisto por OpenFreeMap.
 /// https://openfreemap.org — sin límite de uso, ideal para la regla
-/// "cero pagos" del proyecto.
-const _mapStyleUrl = 'https://tiles.openfreemap.org/styles/liberty';
+/// "cero pagos" del proyecto. "bright" tiene colores más vivos (parecido
+/// a Google Maps) que el "liberty" por defecto, más gris/neutro.
+const _mapStyleUrl = 'https://tiles.openfreemap.org/styles/bright';
 
 /// Centro del Callao, usado como posición inicial mientras se obtiene el GPS.
 const _callaoFallback = LatLng(-12.0565, -77.1181);
