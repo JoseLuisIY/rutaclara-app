@@ -15,7 +15,9 @@ import 'polyline_codec.dart';
 class RoutingService {
   static const _baseUrl = 'https://valhalla1.openstreetmap.de/route';
 
-  Future<RouteResult> getRoute(LatLng origin, LatLng destination) async {
+  /// Pide hasta 2 rutas alternativas además de la principal (la más
+  /// rápida), y devuelve la lista ordenada de más rápida a más lenta.
+  Future<List<RouteResult>> getRoutes(LatLng origin, LatLng destination) async {
     final body = jsonEncode({
       'locations': [
         {'lat': origin.latitude, 'lon': origin.longitude},
@@ -23,6 +25,7 @@ class RoutingService {
       ],
       'costing': 'auto',
       'units': 'kilometers',
+      'alternates': 2,
     });
 
     final response = await http
@@ -38,7 +41,18 @@ class RoutingService {
     }
 
     final data = jsonDecode(response.body) as Map<String, dynamic>;
-    final trip = data['trip'] as Map<String, dynamic>;
+    final trips = <Map<String, dynamic>>[
+      data['trip'] as Map<String, dynamic>,
+      for (final alt in (data['alternates'] as List? ?? const []))
+        (alt as Map<String, dynamic>)['trip'] as Map<String, dynamic>,
+    ];
+
+    final routes = trips.map(_toRouteResult).toList()
+      ..sort((a, b) => a.duration.compareTo(b.duration));
+    return routes;
+  }
+
+  RouteResult _toRouteResult(Map<String, dynamic> trip) {
     final leg = (trip['legs'] as List).first as Map<String, dynamic>;
     final summary = trip['summary'] as Map<String, dynamic>;
 

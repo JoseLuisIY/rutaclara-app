@@ -124,7 +124,9 @@ class _NavigationMapState extends State<_NavigationMap> {
   List<PlaceSuggestion> _suggestions = const [];
   List<Circle> _suggestionCircles = const [];
   List<Symbol> _suggestionSymbols = const [];
-  RouteResult? _route;
+  List<RouteResult> _routeOptions = const [];
+  int _selectedRouteIndex = 0;
+  LatLng? _destination;
   bool _loadingRoute = false;
   bool _searching = false;
   bool _searchFailed = false;
@@ -183,9 +185,18 @@ class _NavigationMapState extends State<_NavigationMap> {
     try {
       final position = await Geolocator.getCurrentPosition();
       final origin = LatLng(position.latitude, position.longitude);
-      final route = await _routingService.getRoute(origin, suggestion.location);
-      await _drawRoute(origin, suggestion.location, route);
-      if (mounted) setState(() => _route = route);
+      final routes = await _routingService.getRoutes(
+        origin,
+        suggestion.location,
+      );
+      await _drawRoutes(suggestion.location, routes, 0);
+      if (mounted) {
+        setState(() {
+          _routeOptions = routes;
+          _selectedRouteIndex = 0;
+          _destination = suggestion.location;
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(
@@ -277,24 +288,41 @@ class _NavigationMapState extends State<_NavigationMap> {
     }
   }
 
-  Future<void> _drawRoute(
-    LatLng origin,
+  /// Dibuja todas las rutas calculadas: la elegida resaltada en azul y
+  /// encima de las demás, las otras en gris más fino. Tocar una ruta gris
+  /// en el mapa la selecciona (ver [_handleRouteLineTapped]).
+  Future<void> _drawRoutes(
     LatLng destination,
-    RouteResult route,
+    List<RouteResult> routes,
+    int selectedIndex,
   ) async {
     final controller = _mapController;
-    if (controller == null) return;
+    if (controller == null || routes.isEmpty) return;
 
     await controller.clearLines();
     await controller.clearCircles();
 
+    for (var i = 0; i < routes.length; i++) {
+      if (i == selectedIndex) continue;
+      await controller.addLine(
+        LineOptions(
+          geometry: routes[i].points,
+          lineColor: '#9AA0A6',
+          lineWidth: 4,
+          lineOpacity: 0.6,
+        ),
+        {'routeIndex': i},
+      );
+    }
     await controller.addLine(
       LineOptions(
-        geometry: route.points,
+        geometry: routes[selectedIndex].points,
         lineColor: '#1A73E8',
         lineWidth: 5,
       ),
+      {'routeIndex': selectedIndex},
     );
+
     await controller.addCircle(
       CircleOptions(
         geometry: destination,
@@ -303,7 +331,7 @@ class _NavigationMapState extends State<_NavigationMap> {
       ),
     );
 
-    final bounds = _boundsFor(route.points);
+    final bounds = _boundsFor(routes[selectedIndex].points);
     await controller.animateCamera(
       CameraUpdate.newLatLngBounds(
         bounds,
@@ -315,6 +343,23 @@ class _NavigationMapState extends State<_NavigationMap> {
     );
   }
 
+  void _handleRouteLineTapped(Map<String, dynamic>? data) {
+    final index = data?['routeIndex'] as int?;
+    final destination = _destination;
+    if (index == null || destination == null || index == _selectedRouteIndex) {
+      return;
+    }
+    setState(() => _selectedRouteIndex = index);
+    _drawRoutes(destination, _routeOptions, index);
+  }
+
+  void _selectRoute(int index) {
+    final destination = _destination;
+    if (destination == null || index == _selectedRouteIndex) return;
+    setState(() => _selectedRouteIndex = index);
+    _drawRoutes(destination, _routeOptions, index);
+  }
+
   void _clearSearch() {
     _debounce?.cancel();
     _searchController.clear();
@@ -322,7 +367,9 @@ class _NavigationMapState extends State<_NavigationMap> {
       _suggestions = const [];
       _searchFailed = false;
       _noResults = false;
-      _route = null;
+      _routeOptions = const [];
+      _selectedRouteIndex = 0;
+      _destination = null;
       _errorMessage = null;
     });
     _clearSuggestionMarkers();
@@ -373,11 +420,14 @@ class _NavigationMapState extends State<_NavigationMap> {
             controller.onSymbolTapped.add(
               (symbol) => _handleSuggestionMarkerTapped(symbol.data),
             );
+            controller.onLineTapped.add(
+              (line) => _handleRouteLineTapped(line.data),
+            );
           },
         ),
         Positioned(
           left: 12,
-          bottom: _route == null ? 24 : 150,
+          bottom: _routeOptions.isEmpty ? 24 : 150,
           child: SafeArea(child: const Speedometer()),
         ),
         SafeArea(
@@ -429,12 +479,16 @@ class _NavigationMapState extends State<_NavigationMap> {
             right: 24,
             child: _ErrorBanner(message: _errorMessage!),
           ),
-        if (_route != null)
+        if (_routeOptions.isNotEmpty)
           Positioned(
             bottom: 0,
             left: 0,
             right: 0,
-            child: _EtaCard(route: _route!),
+            child: _EtaCard(
+              routes: _routeOptions,
+              selectedIndex: _selectedRouteIndex,
+              onSelect: _selectRoute,
+            ),
           ),
       ],
     );
@@ -566,12 +620,19 @@ class _ErrorBanner extends StatelessWidget {
 }
 
 class _EtaCard extends StatelessWidget {
-  const _EtaCard({required this.route});
+  const _EtaCard({
+    required this.routes,
+    required this.selectedIndex,
+    required this.onSelect,
+  });
 
-  final RouteResult route;
+  final List<RouteResult> routes;
+  final int selectedIndex;
+  final ValueChanged<int> onSelect;
 
   @override
   Widget build(BuildContext context) {
+    final route = routes[selectedIndex];
     final arrival = DateTime.now().add(route.duration);
     final minutes = route.duration.inMinutes;
     final hh = arrival.hour.toString().padLeft(2, '0');
@@ -583,18 +644,66 @@ class _EtaCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Row(
-            mainAxisAlignment: .spaceBetween,
+          child: Column(
+            mainAxisSize: .min,
             children: [
-              _EtaStat(label: 'Llegada', value: '$hh:$mm'),
-              _EtaStat(label: 'Duración', value: '$minutes min'),
-              _EtaStat(
-                label: 'Distancia',
-                value: '${route.distanceKm.toStringAsFixed(1)} km',
+              if (routes.length > 1) ...[
+                _RouteOptionsRow(
+                  routes: routes,
+                  selectedIndex: selectedIndex,
+                  onSelect: onSelect,
+                ),
+                const SizedBox(height: 12),
+              ],
+              Row(
+                mainAxisAlignment: .spaceBetween,
+                children: [
+                  _EtaStat(label: 'Llegada', value: '$hh:$mm'),
+                  _EtaStat(label: 'Duración', value: '$minutes min'),
+                  _EtaStat(
+                    label: 'Distancia',
+                    value: '${route.distanceKm.toStringAsFixed(1)} km',
+                  ),
+                ],
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _RouteOptionsRow extends StatelessWidget {
+  const _RouteOptionsRow({
+    required this.routes,
+    required this.selectedIndex,
+    required this.onSelect,
+  });
+
+  final List<RouteResult> routes;
+  final int selectedIndex;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 36,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: routes.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final selected = index == selectedIndex;
+          final minutes = routes[index].duration.inMinutes;
+          return ChoiceChip(
+            label: Text(
+              index == 0 ? 'Más rápida · $minutes min' : '$minutes min',
+            ),
+            selected: selected,
+            onSelected: (_) => onSelect(index),
+          );
+        },
       ),
     );
   }
