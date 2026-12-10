@@ -122,6 +122,9 @@ class _NavigationMapState extends State<_NavigationMap> {
   List<PlaceSuggestion> _suggestions = const [];
   RouteResult? _route;
   bool _loadingRoute = false;
+  bool _searching = false;
+  bool _searchFailed = false;
+  bool _noResults = false;
   String? _errorMessage;
 
   @override
@@ -133,9 +136,32 @@ class _NavigationMapState extends State<_NavigationMap> {
 
   void _onQueryChanged(String query) {
     _debounce?.cancel();
+    setState(() {
+      _suggestions = const [];
+      _searchFailed = false;
+      _noResults = false;
+    });
+
+    if (query.trim().length < 3) return;
+
     _debounce = Timer(const Duration(milliseconds: 600), () async {
-      final results = await _geocodingService.search(query);
-      if (mounted) setState(() => _suggestions = results);
+      if (mounted) setState(() => _searching = true);
+      try {
+        final results = await _geocodingService.search(query);
+        if (mounted) {
+          setState(() {
+            _suggestions = results;
+            _noResults = results.isEmpty;
+          });
+        }
+      } catch (_) {
+        // Falla de red o límite de uso de Nominatim (gratis, ~1
+        // consulta/segundo): mostramos un aviso en vez de dejar la lista
+        // de sugerencias vacía sin ninguna explicación.
+        if (mounted) setState(() => _searchFailed = true);
+      } finally {
+        if (mounted) setState(() => _searching = false);
+      }
     });
   }
 
@@ -248,11 +274,24 @@ class _NavigationMapState extends State<_NavigationMap> {
                 _SearchBar(
                   controller: _searchController,
                   onChanged: _onQueryChanged,
+                  searching: _searching,
                 ),
                 if (_suggestions.isNotEmpty)
                   _SuggestionsList(
                     suggestions: _suggestions,
                     onTap: _onSuggestionTap,
+                  )
+                else if (_searchFailed)
+                  const _SearchHint(
+                    message:
+                        'No se pudo buscar. Revisa tu conexión e intenta '
+                        'de nuevo.',
+                  )
+                else if (_noResults)
+                  const _SearchHint(
+                    message:
+                        'Sin resultados. Prueba con menos palabras o el '
+                        'nombre oficial del lugar.',
                   ),
               ],
             ),
@@ -285,10 +324,15 @@ class _NavigationMapState extends State<_NavigationMap> {
 }
 
 class _SearchBar extends StatelessWidget {
-  const _SearchBar({required this.controller, required this.onChanged});
+  const _SearchBar({
+    required this.controller,
+    required this.onChanged,
+    required this.searching,
+  });
 
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
+  final bool searching;
 
   @override
   Widget build(BuildContext context) {
@@ -298,12 +342,43 @@ class _SearchBar extends StatelessWidget {
       child: TextField(
         controller: controller,
         onChanged: onChanged,
-        decoration: const InputDecoration(
+        decoration: InputDecoration(
           hintText: '¿A dónde quieres ir?',
-          prefixIcon: Icon(Icons.search_rounded),
+          prefixIcon: const Icon(Icons.search_rounded),
+          suffixIcon: searching
+              ? const Padding(
+                  padding: EdgeInsets.all(14),
+                  child: SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              : null,
           border: InputBorder.none,
-          contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 14,
+          ),
         ),
+      ),
+    );
+  }
+}
+
+class _SearchHint extends StatelessWidget {
+  const _SearchHint({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      elevation: 3,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Text(message, style: Theme.of(context).textTheme.bodySmall),
       ),
     );
   }

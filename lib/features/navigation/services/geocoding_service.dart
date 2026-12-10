@@ -30,7 +30,7 @@ class GeocodingService {
 
     final response = await http
         .get(uri, headers: {'User-Agent': _userAgent})
-        .timeout(const Duration(seconds: 8));
+        .timeout(const Duration(seconds: 12));
 
     if (response.statusCode != 200) {
       throw Exception('Nominatim respondió ${response.statusCode}');
