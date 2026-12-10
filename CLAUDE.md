@@ -72,6 +72,7 @@ Callao → Lima Metropolitana → todo Perú → internacional.
 | Radares/cámaras/peajes | Overpass API (consulta de datos de OSM) | Gratis, sin key; mismos tags que usa toda la comunidad OSM |
 | Backend de reportes | Supabase (plan gratis) | Postgres + PostGIS nativo para consultas geoespaciales de reportes |
 | GPS | `geolocator` | Multiplataforma, maneja permisos Android/iOS |
+| Voz (guía de carriles/maniobras) | `flutter_tts` | Usa el motor de texto a voz que ya trae el teléfono, sin servidor ni costo |
 | CI/CD | GitHub Actions (`build-apk.yml`) | Compila, analiza, testea y publica el APK en cada push |
 
 Firma de los APK: fija y guardada en 4 GitHub Secrets (`ANDROID_KEYSTORE_*`),
@@ -162,7 +163,10 @@ JDK 21, Flutter 3.50.2 (stable).
     salir. Avisa solo al llegar (menos de 30 m del destino). *Compilado y
     firmado correctamente; pendiente de prueba real en el Redmi
     (requiere moverse en auto o moto).*
-  - [ ] **2b** — Avisos por voz (texto a voz) de cada maniobra.
+  - [x] **2b** — Avisos por voz de cada maniobra, a 800 m, 400 m y 150 m
+    (voz nativa del teléfono vía `flutter_tts`, sin servidor ni costo) y un
+    último aviso justo antes de girar. *Compilado y firmado
+    correctamente; pendiente de prueba real en el Redmi.*
   - [ ] **2c** — Guía de carriles en pantalla (qué carril tomar, con los
     tags `turn:lanes` de OSM).
   - [ ] **2d** — Vista ampliada 3D de cruces complicados (óvalos,

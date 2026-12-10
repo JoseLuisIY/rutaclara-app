@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +8,10 @@ import 'package:material_ui/material_ui.dart';
 import '../models/route_result.dart';
 import '../services/route_progress.dart';
 import '../services/routing_service.dart';
+
+/// Distancias (en metros) a las que se avisa por voz la próxima maniobra,
+/// de más lejos a más cerca, como pide la Fase 2 del proyecto.
+const _voiceMilestonesMeters = [800, 400, 150];
 
 /// Vista de navegación en curso: cámara en 3D siguiendo al usuario y
 /// girando hacia donde avanza, con la próxima maniobra arriba. Si el
@@ -33,8 +38,10 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
   static const _offRouteThresholdMeters = 60.0;
   static const _offRouteConfirmSeconds = 8;
   static const _arrivalThresholdMeters = 30.0;
+  static const _nowThresholdMeters = 50.0;
 
   final _routingService = RoutingService();
+  final _tts = FlutterTts();
   StreamSubscription<Position>? _positionSub;
 
   late RouteResult _route;
@@ -43,11 +50,16 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
   DateTime? _offRouteSince;
   bool _rerouting = false;
 
+  int? _announcedManeuverIndex;
+  final Set<int> _announcedMilestones = {};
+  bool _announcedNow = false;
+
   @override
   void initState() {
     super.initState();
     _route = widget.initialRoute;
     _tracker = RouteProgressTracker(_route);
+    _tts.setLanguage('es-ES');
     _positionSub = Geolocator.getPositionStream(
       locationSettings: const LocationSettings(
         accuracy: LocationAccuracy.best,
@@ -59,6 +71,7 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
   @override
   void dispose() {
     _positionSub?.cancel();
+    _tts.stop();
     super.dispose();
   }
 
@@ -79,6 +92,7 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
     }
 
     _trackOffRoute(progress, current);
+    _announceIfNeeded(progress);
 
     final heading = position.heading;
     final bearing = (position.speed > 1 && heading >= 0)
@@ -100,6 +114,37 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
     final seconds = DateTime.now().difference(_offRouteSince!).inSeconds;
     if (seconds >= _offRouteConfirmSeconds && !_rerouting) {
       _reroute(current);
+    }
+  }
+
+  void _announceIfNeeded(RouteProgress progress) {
+    final maneuvers = _route.maneuvers;
+    if (maneuvers.isEmpty) return;
+    final index = progress.currentManeuverIndex;
+
+    if (index != _announcedManeuverIndex) {
+      _announcedManeuverIndex = index;
+      _announcedMilestones.clear();
+      _announcedNow = false;
+    }
+
+    final instruction = maneuvers[index].instruction;
+    final distance = progress.distanceToManeuverMeters;
+
+    if (distance <= _nowThresholdMeters) {
+      if (!_announcedNow) {
+        _announcedNow = true;
+        _tts.speak(instruction);
+      }
+      return;
+    }
+
+    for (final milestone in _voiceMilestonesMeters) {
+      if (distance <= milestone && !_announcedMilestones.contains(milestone)) {
+        _announcedMilestones.add(milestone);
+        _tts.speak('En $milestone metros, $instruction');
+        break;
+      }
     }
   }
 
