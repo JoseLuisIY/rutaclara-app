@@ -1,0 +1,153 @@
+# RutaClara
+
+App de navegación GPS (Android primero, iOS después) que busca superar a Waze
+en guía de carriles, control de velocidad y alertas de lugares cerrados.
+Construida por un equipo senior simulado (arquitecto, dev móvil, UX) guiando a
+un estudiante de 2do ciclo de Ingeniería de Sistemas — cada decisión técnica
+se explica en términos simples en la conversación, no solo aquí.
+
+**Este archivo se actualiza cada vez que termina una fase.** Antes de empezar
+a trabajar, léelo para saber en qué fase vamos y qué reglas no romper.
+
+## Regla de oro: CERO PAGOS MENSUALES
+
+- Nada de suscripciones mensuales a herramientas, APIs, servidores o apps de
+  diseño.
+- Único gasto aceptado: pago único de Google Play (~$25) al publicar.
+- Mapas, rutas, búsqueda y backend: solo opciones open source o planes
+  gratis sin tarjeta de crédito. Nada de servidores propios de pago.
+- Diseño: solo widgets de Flutter, Material Icons, Google Fonts, íconos open
+  source.
+- **Si algo puede llegar a costar dinero en algún momento, se avisa ANTES**,
+  se explica por qué y se da una alternativa gratis. Ya avisado: publicar en
+  iOS requerirá una Apple Developer Account (USD 99/año) — no es para ahora,
+  es para cuando activemos la fase de iOS.
+
+## Cómo se trabaja
+
+- **100% en la nube.** El usuario no instala nada en su PC. El código vive en
+  GitHub (`JoseLuisIY/rutaclara-app`, público) y el APK se compila con
+  GitHub Actions en cada push a `main`.
+- Primero una versión simple que funcione, después se mejora. Se avanza
+  **fase por fase, en pasos chicos**, preguntando antes de pasar a la
+  siguiente.
+- Al terminar cada paso: decir exactamente qué probar en el celular y qué
+  resultado se debería ver.
+- Explicar cada decisión técnica de forma simple (el usuario es principiante).
+
+## Celular de pruebas
+
+**Xiaomi Redmi Note 15**, Android con HyperOS, gama media. Pero la app debe
+funcionar en **cualquier Android 8+ (gama baja, media o alta)** y, más
+adelante, en iPhone — no se programa nada "amarrado" solo a este celular.
+
+Atención especial a HyperOS: cierra apps en segundo plano agresivamente →
+cuando lleguemos a navegación en curso, hace falta foreground service +
+notificación persistente, y explicarle al usuario qué permisos activar
+(inicio automático, sin restricción de batería, ubicación "permitir siempre").
+
+## Zona piloto y expansión
+
+Callao → Lima Metropolitana → todo Perú → internacional.
+
+- Al inicio, datos de OpenStreetMap acotados a Lima + Callao (liviano).
+- Diseño desde el día 1 pensado para multi-región: nada de datos "amarrados"
+  a Lima en el código — configuración por región (idioma, moneda, unidades,
+  límites de velocidad y reglas de tránsito por país).
+- Textos en español primero, preparados para i18n (traducir después).
+- Vías clave del Callao a revisar en OSM (`turn:lanes`, `maxspeed`): Av.
+  Faucett, Av. Colonial, Av. Argentina, Av. La Marina, Av. Gambetta, Costa
+  Verde, salida al aeropuerto.
+
+## Stack técnico (y por qué)
+
+| Pieza | Elegido | Por qué |
+|---|---|---|
+| Framework | Flutter (Android + iOS desde el día 1 en el código, Android primero en builds) | Un solo código, motor propio (Impeller) para fps estables en gama media |
+| Mapa 3D | MapLibre GL (`maplibre_gl`) | Motor nativo real, edificios 3D, sin API key, open source |
+| Tiles | OpenFreeMap (`tiles.openfreemap.org`) | Gratis sin límite, sin key, sin tarjeta |
+| Datos de carriles/velocidad | Tags de OpenStreetMap (`lanes`, `turn:lanes`, `maxspeed`) | Única fuente abierta y gratis con ese detalle |
+| Ruteo | Valhalla (demo público al inicio, autohospedado gratis más adelante) | Único de los 3 motores libres con guía nativa a nivel de carril |
+| Búsqueda/geocoding | Nominatim o Photon (planeado para Fase 1b) | Gratis, basado en OSM |
+| Backend de reportes | Supabase (plan gratis) | Postgres + PostGIS nativo para consultas geoespaciales de reportes |
+| GPS | `geolocator` | Multiplataforma, maneja permisos Android/iOS |
+| CI/CD | GitHub Actions (`build-apk.yml`) | Compila, analiza, testea y publica el APK en cada push |
+
+Firma de los APK: fija y guardada en 4 GitHub Secrets (`ANDROID_KEYSTORE_*`),
+para que las actualizaciones instalen encima sin pedir desinstalar. Si no
+hay secrets configurados, cae de vuelta a la firma de debug (para builds
+locales).
+
+minSdk Android: 24 (lo exige `maplibre_gl`; igual cubre Android 8+ de sobra).
+JDK 21, Flutter 3.50.2 (stable).
+
+## Las 9 funciones del producto (se construyen por fases, no todas juntas)
+
+1. Navegación turn-by-turn con vista 3D real del cruce (carriles en
+   perspectiva, flecha que "pinta" el carril correcto).
+2. Guía de carriles anticipada (avisos a 800 m, 400 m y 150 m, por voz y en
+   pantalla).
+3. Velocímetro con límite de la vía (rojo + vibración si te pasas; radares y
+   zonas escolares).
+4. Modo "cruce complicado" (vista ampliada 3D de intercambios viales tipo
+   Vía Expresa / óvalos de Lima).
+5. Reportes de la comunidad estilo Waze (tráfico, accidente, policía, hueco)
+   con confirmación de otros usuarios.
+6. Mapas offline de la ciudad.
+7. Rendimiento: 60 fps en gama media, bajo consumo de batería, <100 MB.
+8. Alertas de lugares cerrados en tiempo real:
+   - Vías cerradas (obras, accidentes, marchas) con recálculo automático.
+   - Negocios cerrados o por cerrar antes de la hora estimada de llegada.
+   - Íconos de "cerrado" (rojo) y "cierra pronto" (naranja) con hora y fuente.
+   - Nivel de confianza del dato (oficial / 5+ confirmaciones / un solo
+     reporte); reportes viejos expiran solos.
+9. Destino, ruta y hora de llegada:
+   - Buscador con autocompletado de direcciones/lugares.
+   - Punto de partida automático por GPS (editable).
+   - Favoritos (Casa, Trabajo, Universidad) e historial.
+   - 2-3 rutas alternativas con tiempo, distancia, tráfico y peajes.
+   - Paradas intermedias; modo auto/moto/taxi.
+   - ETA en vivo, aviso de retrasos o rutas más rápidas, compartir viaje por
+     WhatsApp.
+
+## Reglas de producto
+
+- Sin anuncios que tapen la navegación, sin pedir reseñas antes de usar la
+  app, sin registro obligatorio.
+- Gratis lo básico, **incluida** la guía de carriles 3D. Premium opcional
+  más adelante (no en el MVP): S/ 4.90/mes o S/ 49/año, solo para extras
+  (mapas offline avanzados, realidad aumentada).
+- Accesible: textos grandes, alto contraste, modo noche automático.
+- Privacidad: ubicación anonimizada, nunca se vende.
+
+## Orden de fases
+
+- [x] **Fase 0** — Repositorio + proyecto Flutter + workflow de GitHub
+  Actions que genera el APK. App vacía instalable.
+- [~] **Fase 1** — Mapa 3D + GPS + buscador + ruta básica + ETA + velocímetro
+  con límite de la vía. Dividida en sub-fases:
+  - [~] **1a** — Mapa 3D (MapLibre + OpenFreeMap) + posición GPS en vivo.
+    *Compilado y firmado correctamente; pendiente de confirmación de prueba
+    en el Redmi.*
+  - [ ] **1b** — Buscador de destino + ruta básica + hora de llegada.
+  - [ ] **1c** — Velocímetro con límite de la vía (maxspeed de OSM).
+- [ ] **Fase 2** — Guía de carriles con voz + vista de cruces complicados.
+- [ ] **Fase 3** — Reportes de la comunidad + alertas de lugares cerrados.
+- [ ] **Fase 4** — Mapas offline, optimización de rendimiento, compartir
+  viaje por WhatsApp.
+- [ ] **Fase 5** — Pruebas en pistas reales del Callao y Lima, publicación
+  en Google Play.
+
+## Dónde estamos ahora
+
+**Fase 1a construida y compilando bien en CI.** Falta que el usuario la
+pruebe en su Redmi (mapa 3D + punto de GPS en vivo) y confirme antes de
+pasar a la Fase 1b.
+
+## Cómo descargar el APK
+
+- Pestaña **Actions** del repo → run más reciente → sección Artifacts →
+  `rutaclara-apk`.
+- O directo, sin entrar a Actions: **Releases → "Último build (automático)"**
+  (link fijo, siempre el build más reciente de `main`):
+  `https://github.com/JoseLuisIY/rutaclara-app/releases/download/ultimo-build/app-release.apk`
