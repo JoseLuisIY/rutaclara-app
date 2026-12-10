@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:geolocator/geolocator.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'models/community_report.dart';
 import 'models/place_suggestion.dart';
@@ -845,6 +846,8 @@ class _NavigationMapState extends State<_NavigationMap> {
               onSelect: _selectRoute,
               onStartNavigation: _startNavigation,
               onClose: _clearSearch,
+              destinationName: _searchController.text,
+              destination: _destination!,
             ),
           )
         else
@@ -1210,6 +1213,23 @@ class _ErrorBanner extends StatelessWidget {
   }
 }
 
+/// Comparte el destino y la hora estimada de llegada (por ejemplo, por
+/// WhatsApp) usando el menú nativo de compartir del teléfono.
+void _shareTrip(String destinationName, LatLng destination, Duration duration) {
+  final arrival = DateTime.now().add(duration);
+  final hh = arrival.hour.toString().padLeft(2, '0');
+  final mm = arrival.minute.toString().padLeft(2, '0');
+  final mapsUrl =
+      'https://www.google.com/maps/search/?api=1&query=${destination.latitude},${destination.longitude}';
+  SharePlus.instance.share(
+    ShareParams(
+      text:
+          'Voy en camino a $destinationName con RutaClara. '
+          'Llego aprox. a las $hh:$mm.\n$mapsUrl',
+    ),
+  );
+}
+
 class _EtaCard extends StatelessWidget {
   const _EtaCard({
     required this.routes,
@@ -1217,6 +1237,8 @@ class _EtaCard extends StatelessWidget {
     required this.onSelect,
     required this.onStartNavigation,
     required this.onClose,
+    required this.destinationName,
+    required this.destination,
   });
 
   final List<RouteResult> routes;
@@ -1224,6 +1246,8 @@ class _EtaCard extends StatelessWidget {
   final ValueChanged<int> onSelect;
   final VoidCallback onStartNavigation;
   final VoidCallback onClose;
+  final String destinationName;
+  final LatLng destination;
 
   @override
   Widget build(BuildContext context) {
@@ -1276,13 +1300,26 @@ class _EtaCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: onStartNavigation,
-                  icon: const Icon(Icons.navigation_rounded),
-                  label: const Text('Iniciar'),
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: onStartNavigation,
+                      icon: const Icon(Icons.navigation_rounded),
+                      label: const Text('Iniciar'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filledTonal(
+                    onPressed: () => _shareTrip(
+                      destinationName,
+                      destination,
+                      route.duration,
+                    ),
+                    tooltip: 'Compartir viaje',
+                    icon: const Icon(Icons.share_rounded),
+                  ),
+                ],
               ),
             ],
           ),

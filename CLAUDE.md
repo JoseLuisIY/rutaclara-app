@@ -72,6 +72,7 @@ Callao → Lima Metropolitana → todo Perú → internacional.
 | Radares/cámaras/peajes | Overpass API (consulta de datos de OSM) | Gratis, sin key; mismos tags que usa toda la comunidad OSM |
 | Backend de reportes | Supabase (plan gratis) | Postgres con API REST automática, sin SDK ni servidor propio |
 | GPS | `geolocator` | Multiplataforma, maneja permisos Android/iOS |
+| Compartir viaje | `share_plus` | Abre el menú nativo de compartir (WhatsApp y otros), sin integrarse a ningún servicio de pago |
 | Voz (guía de carriles/maniobras) | `flutter_tts` | Usa el motor de texto a voz que ya trae el teléfono, sin servidor ni costo |
 | CI/CD | GitHub Actions (`build-apk.yml`) | Compila, analiza, testea y publica el APK en cada push |
 
@@ -261,10 +262,23 @@ no guarda nada (no se pierde información, solo falta conectarlo).
     evita solas al calcular cualquier ruta nueva o al recalcular en plena
     navegación (`exclude_locations` de Valhalla). *Construido y
     compilando bien; depende de Supabase igual que 3a/3b.* Negocios
-    cerrados (con horario de OpenStreetMap) queda para un paso aparte,
-    es más complejo (hay que interpretar los horarios etiquetados).
-- [ ] **Fase 4** — Mapas offline, optimización de rendimiento, compartir
+    cerrados (con horario de OpenStreetMap) queda pausado: se probó en
+    vivo contra Nominatim (Inkafarma, KFC, bancos en Lima) y casi ningún
+    lugar tiene el horario (`opening_hours`) etiquetado en Perú todavía —
+    igual que pasó con `maxspeed`/`turn:lanes`/radares. Construirlo ahora
+    no mostraría nada en la práctica; se retoma si la comunidad de OSM
+    completa más esos datos, o se resuelve con los reportes propios de
+    la app (reportar "negocio cerrado" como un tipo más, igual que "vía
+    cerrada").
+- [~] **Fase 4** — Mapas offline, optimización de rendimiento, compartir
   viaje por WhatsApp.
+  - [x] **4a** — Botón "Compartir" en la tarjeta de ruta: abre el menú
+    nativo de compartir del teléfono (WhatsApp, SMS, correo, lo que el
+    usuario tenga) con el destino, la hora estimada de llegada y un link
+    de Google Maps al punto. *Compilado y firmado correctamente;
+    pendiente de prueba real en el Redmi.*
+  - [ ] **4b** — Mapas offline.
+  - [ ] **4c** — Optimización de rendimiento (60 fps, batería, <100 MB).
 - [ ] **Fase 5** — Pruebas en pistas reales del Callao y Lima, publicación
   en Google Play.
 
