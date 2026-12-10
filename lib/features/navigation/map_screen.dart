@@ -735,6 +735,7 @@ class _FavoritesRow extends StatelessWidget {
           child: _FavoriteButton(
             icon: Icons.home_rounded,
             label: 'Casa',
+            color: const Color(0xFFF4511E),
             isSet: home != null,
             onTap: () => onTap(_FavoriteKey.home),
           ),
@@ -744,6 +745,7 @@ class _FavoritesRow extends StatelessWidget {
           child: _FavoriteButton(
             icon: Icons.work_rounded,
             label: 'Trabajo',
+            color: const Color(0xFF1A73E8),
             isSet: work != null,
             onTap: () => onTap(_FavoriteKey.work),
           ),
@@ -753,6 +755,7 @@ class _FavoritesRow extends StatelessWidget {
           child: _FavoriteButton(
             icon: Icons.school_rounded,
             label: 'Universidad',
+            color: const Color(0xFF8E24AA),
             isSet: university != null,
             onTap: () => onTap(_FavoriteKey.university),
           ),
@@ -766,36 +769,50 @@ class _FavoriteButton extends StatelessWidget {
   const _FavoriteButton({
     required this.icon,
     required this.label,
+    required this.color,
     required this.isSet,
     required this.onTap,
   });
 
   final IconData icon;
   final String label;
+  final Color color;
   final bool isSet;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return OutlinedButton(
-      onPressed: onTap,
-      style: OutlinedButton.styleFrom(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-      ),
-      child: Column(
-        mainAxisSize: .min,
-        children: [
-          Icon(icon, size: 20),
-          const SizedBox(height: 4),
-          Text(label, style: const TextStyle(fontSize: 12)),
-          Text(
-            isSet ? 'Ir' : 'Elegir',
-            style: TextStyle(
-              fontSize: 10,
-              color: Theme.of(context).colorScheme.primary,
-            ),
+    return Material(
+      color: color.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: .min,
+            children: [
+              Icon(icon, size: 22, color: color),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                isSet ? 'Ir' : 'Elegir',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -821,7 +838,9 @@ class _SearchBar extends StatelessWidget {
     final showClear = !searching && controller.text.isNotEmpty;
 
     return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      color: Theme.of(context).colorScheme.primaryContainer.withValues(
+        alpha: 0.4,
+      ),
       borderRadius: BorderRadius.circular(16),
       child: TextField(
         controller: controller,
