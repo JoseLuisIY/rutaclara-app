@@ -133,8 +133,11 @@ JDK 21, Flutter 3.50.2 (stable).
     hora de llegada. Cada sugerencia se ve como un pin en el mapa (no solo
     en una lista), con botón "x" para borrar rápido. Hasta 3 rutas
     alternativas (la más rápida resaltada), se puede elegir otra tocando
-    su chip o su línea gris en el mapa. *Probado y confirmado en el
-    Redmi.*
+    su chip o su línea gris en el mapa. Rediseño del buscador como hoja
+    deslizable (estilo Waze) con accesos rápidos **Casa / Trabajo /
+    Universidad** (se guardan en el celular, sin servidor) e historial de
+    **Recientes**. *Probado y confirmado en el Redmi (falta reprobar el
+    rediseño del buscador).*
   - [~] **1c** — Velocímetro con límite de la vía (maxspeed de OSM, vía
     `/locate` de Valhalla). Rojo + vibración si se excede. Además, aviso
     de radares de velocidad, cámaras de semáforo y peajes cercanos (datos

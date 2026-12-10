@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'models/place_suggestion.dart';
 import 'models/route_result.dart';
+import 'services/favorites_service.dart';
 import 'services/geocoding_service.dart';
 import 'services/routing_service.dart';
 import 'widgets/camera_alert_banner.dart';
@@ -107,6 +108,10 @@ class _MapScreenState extends State<MapScreen> {
   }
 }
 
+/// Las llaves de los 3 accesos rápidos del buscador, igual que "Casa" y
+/// "Trabajo" en Waze. Se guardan en el celular con [FavoritesService].
+enum _FavoriteKey { home, work, university }
+
 class _NavigationMap extends StatefulWidget {
   const _NavigationMap();
 
@@ -117,7 +122,9 @@ class _NavigationMap extends StatefulWidget {
 class _NavigationMapState extends State<_NavigationMap> {
   final _geocodingService = GeocodingService();
   final _routingService = RoutingService();
+  final _favoritesService = FavoritesService();
   final _searchController = TextEditingController();
+  final _searchFocusNode = FocusNode();
 
   MapLibreMapController? _mapController;
   Timer? _debounce;
@@ -133,11 +140,39 @@ class _NavigationMapState extends State<_NavigationMap> {
   bool _noResults = false;
   String? _errorMessage;
 
+  PlaceSuggestion? _home;
+  PlaceSuggestion? _work;
+  PlaceSuggestion? _university;
+  List<PlaceSuggestion> _recents = const [];
+  _FavoriteKey? _pickingFavorite;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadFavorites();
+  }
+
   @override
   void dispose() {
     _debounce?.cancel();
     _searchController.dispose();
+    _searchFocusNode.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadFavorites() async {
+    final home = await _favoritesService.getHome();
+    final work = await _favoritesService.getWork();
+    final university = await _favoritesService.getUniversity();
+    final recents = await _favoritesService.getRecents();
+    if (mounted) {
+      setState(() {
+        _home = home;
+        _work = work;
+        _university = university;
+        _recents = recents;
+      });
+    }
   }
 
   void _onQueryChanged(String query) {
@@ -173,30 +208,77 @@ class _NavigationMapState extends State<_NavigationMap> {
     });
   }
 
+  /// Se llama al tocar una sugerencia de la búsqueda o un pin en el mapa.
+  /// Si estábamos eligiendo un acceso rápido (Casa/Trabajo/Universidad),
+  /// primero lo guarda y luego traza la ruta igual.
   Future<void> _onSuggestionTap(PlaceSuggestion suggestion) async {
+    final pickingFavorite = _pickingFavorite;
+    if (pickingFavorite != null) {
+      setState(() => _pickingFavorite = null);
+      await _saveFavorite(pickingFavorite, suggestion);
+    }
+    await _startRouteTo(suggestion);
+  }
+
+  /// Se llama al tocar un acceso rápido ya guardado (va directo) o uno
+  /// sin guardar (abre la búsqueda para elegir dónde queda).
+  void _onFavoriteTap(_FavoriteKey key) {
+    final place = switch (key) {
+      _FavoriteKey.home => _home,
+      _FavoriteKey.work => _work,
+      _FavoriteKey.university => _university,
+    };
+
+    if (place != null) {
+      _startRouteTo(place);
+      return;
+    }
+
+    setState(() => _pickingFavorite = key);
+    _searchFocusNode.requestFocus();
+  }
+
+  Future<void> _saveFavorite(_FavoriteKey key, PlaceSuggestion place) async {
+    switch (key) {
+      case _FavoriteKey.home:
+        await _favoritesService.setHome(place);
+        if (mounted) setState(() => _home = place);
+      case _FavoriteKey.work:
+        await _favoritesService.setWork(place);
+        if (mounted) setState(() => _work = place);
+      case _FavoriteKey.university:
+        await _favoritesService.setUniversity(place);
+        if (mounted) setState(() => _university = place);
+    }
+  }
+
+  Future<void> _startRouteTo(PlaceSuggestion destination) async {
     setState(() {
       _suggestions = const [];
       _loadingRoute = true;
       _errorMessage = null;
     });
     await _clearSuggestionMarkers();
-    _searchController.text = suggestion.name;
+    _searchController.text = destination.name;
+    _searchFocusNode.unfocus();
 
     try {
       final position = await Geolocator.getCurrentPosition();
       final origin = LatLng(position.latitude, position.longitude);
       final routes = await _routingService.getRoutes(
         origin,
-        suggestion.location,
+        destination.location,
       );
-      await _drawRoutes(suggestion.location, routes, 0);
+      await _drawRoutes(destination.location, routes, 0);
       if (mounted) {
         setState(() {
           _routeOptions = routes;
           _selectedRouteIndex = 0;
-          _destination = suggestion.location;
+          _destination = destination.location;
         });
       }
+      final updatedRecents = await _favoritesService.addRecent(destination);
+      if (mounted) setState(() => _recents = updatedRecents);
     } catch (_) {
       if (mounted) {
         setState(
@@ -371,6 +453,7 @@ class _NavigationMapState extends State<_NavigationMap> {
       _selectedRouteIndex = 0;
       _destination = null;
       _errorMessage = null;
+      _pickingFavorite = null;
     });
     _clearSuggestionMarkers();
     _mapController?.clearLines();
@@ -426,44 +509,20 @@ class _NavigationMapState extends State<_NavigationMap> {
           },
         ),
         Positioned(
+          top: 0,
           left: 12,
-          bottom: _routeOptions.isEmpty ? 24 : 150,
-          child: SafeArea(child: const Speedometer()),
-        ),
-        SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: .stretch,
-              children: [
-                _SearchBar(
-                  controller: _searchController,
-                  onChanged: _onQueryChanged,
-                  onClear: _clearSearch,
-                  searching: _searching,
-                ),
-                const SizedBox(height: 8),
-                const CameraAlertBanner(),
-                if (_suggestions.isNotEmpty)
-                  _SuggestionsList(
-                    suggestions: _suggestions,
-                    onTap: _onSuggestionTap,
-                  )
-                else if (_searchFailed)
-                  const _SearchHint(
-                    message:
-                        'No se pudo buscar. Revisa tu conexión e intenta '
-                        'de nuevo.',
-                  )
-                else if (_noResults)
-                  const _SearchHint(
-                    message:
-                        'Sin resultados. Prueba con menos palabras o el '
-                        'nombre oficial del lugar.',
-                  ),
-              ],
+          right: 12,
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: CameraAlertBanner(),
             ),
           ),
+        ),
+        Positioned(
+          left: 12,
+          bottom: _routeOptions.isEmpty ? 200 : 150,
+          child: SafeArea(child: const Speedometer()),
         ),
         if (_loadingRoute)
           const Positioned(
@@ -474,7 +533,7 @@ class _NavigationMapState extends State<_NavigationMap> {
           ),
         if (_errorMessage != null)
           Positioned(
-            bottom: 24,
+            bottom: 170,
             left: 24,
             right: 24,
             child: _ErrorBanner(message: _errorMessage!),
@@ -489,8 +548,255 @@ class _NavigationMapState extends State<_NavigationMap> {
               selectedIndex: _selectedRouteIndex,
               onSelect: _selectRoute,
             ),
+          )
+        else
+          _SearchSheet(
+            controller: _searchController,
+            focusNode: _searchFocusNode,
+            onChanged: _onQueryChanged,
+            onClear: _clearSearch,
+            searching: _searching,
+            suggestions: _suggestions,
+            searchFailed: _searchFailed,
+            noResults: _noResults,
+            onSuggestionTap: _onSuggestionTap,
+            home: _home,
+            work: _work,
+            university: _university,
+            pickingFavorite: _pickingFavorite,
+            onFavoriteTap: _onFavoriteTap,
+            recents: _recents,
           ),
       ],
+    );
+  }
+}
+
+/// Hoja inferior arrastrable con el buscador, los accesos rápidos
+/// (Casa/Trabajo/Universidad) y el historial — como en Waze.
+class _SearchSheet extends StatelessWidget {
+  const _SearchSheet({
+    required this.controller,
+    required this.focusNode,
+    required this.onChanged,
+    required this.onClear,
+    required this.searching,
+    required this.suggestions,
+    required this.searchFailed,
+    required this.noResults,
+    required this.onSuggestionTap,
+    required this.home,
+    required this.work,
+    required this.university,
+    required this.pickingFavorite,
+    required this.onFavoriteTap,
+    required this.recents,
+  });
+
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
+  final bool searching;
+  final List<PlaceSuggestion> suggestions;
+  final bool searchFailed;
+  final bool noResults;
+  final ValueChanged<PlaceSuggestion> onSuggestionTap;
+  final PlaceSuggestion? home;
+  final PlaceSuggestion? work;
+  final PlaceSuggestion? university;
+  final _FavoriteKey? pickingFavorite;
+  final ValueChanged<_FavoriteKey> onFavoriteTap;
+  final List<PlaceSuggestion> recents;
+
+  @override
+  Widget build(BuildContext context) {
+    return DraggableScrollableSheet(
+      initialChildSize: 0.24,
+      minChildSize: 0.16,
+      maxChildSize: 0.68,
+      snap: true,
+      snapSizes: const [0.16, 0.24, 0.68],
+      builder: (context, scrollController) {
+        return Material(
+          elevation: 8,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          child: ListView(
+            controller: scrollController,
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.black26,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              if (pickingFavorite != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'Busca y elige la ubicación para '
+                    '"${_favoriteLabel(pickingFavorite!)}"',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              _SearchBar(
+                controller: controller,
+                focusNode: focusNode,
+                onChanged: onChanged,
+                onClear: onClear,
+                searching: searching,
+              ),
+              const SizedBox(height: 16),
+              if (suggestions.isNotEmpty)
+                ...suggestions.map(
+                  (suggestion) => ListTile(
+                    leading: const Icon(Icons.place_outlined),
+                    title: Text(suggestion.name, maxLines: 2),
+                    onTap: () => onSuggestionTap(suggestion),
+                  ),
+                )
+              else if (searchFailed)
+                const _SearchHint(
+                  message:
+                      'No se pudo buscar. Revisa tu conexión e intenta '
+                      'de nuevo.',
+                )
+              else if (noResults)
+                const _SearchHint(
+                  message:
+                      'Sin resultados. Prueba con menos palabras o el '
+                      'nombre oficial del lugar.',
+                )
+              else ...[
+                _FavoritesRow(
+                  home: home,
+                  work: work,
+                  university: university,
+                  onTap: onFavoriteTap,
+                ),
+                if (recents.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  Text(
+                    'Recientes',
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  ...recents.map(
+                    (recent) => ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.history_rounded),
+                      title: Text(
+                        recent.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onTap: () => onSuggestionTap(recent),
+                    ),
+                  ),
+                ],
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  String _favoriteLabel(_FavoriteKey key) => switch (key) {
+    _FavoriteKey.home => 'Casa',
+    _FavoriteKey.work => 'Trabajo',
+    _FavoriteKey.university => 'Universidad',
+  };
+}
+
+class _FavoritesRow extends StatelessWidget {
+  const _FavoritesRow({
+    required this.home,
+    required this.work,
+    required this.university,
+    required this.onTap,
+  });
+
+  final PlaceSuggestion? home;
+  final PlaceSuggestion? work;
+  final PlaceSuggestion? university;
+  final ValueChanged<_FavoriteKey> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: _FavoriteButton(
+            icon: Icons.home_rounded,
+            label: 'Casa',
+            isSet: home != null,
+            onTap: () => onTap(_FavoriteKey.home),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _FavoriteButton(
+            icon: Icons.work_rounded,
+            label: 'Trabajo',
+            isSet: work != null,
+            onTap: () => onTap(_FavoriteKey.work),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _FavoriteButton(
+            icon: Icons.school_rounded,
+            label: 'Universidad',
+            isSet: university != null,
+            onTap: () => onTap(_FavoriteKey.university),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FavoriteButton extends StatelessWidget {
+  const _FavoriteButton({
+    required this.icon,
+    required this.label,
+    required this.isSet,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool isSet;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+      ),
+      child: Column(
+        mainAxisSize: .min,
+        children: [
+          Icon(icon, size: 20),
+          const SizedBox(height: 4),
+          Text(label, style: const TextStyle(fontSize: 12)),
+          Text(
+            isSet ? 'Ir' : 'Elegir',
+            style: TextStyle(
+              fontSize: 10,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -498,12 +804,14 @@ class _NavigationMapState extends State<_NavigationMap> {
 class _SearchBar extends StatelessWidget {
   const _SearchBar({
     required this.controller,
+    required this.focusNode,
     required this.onChanged,
     required this.onClear,
     required this.searching,
   });
 
   final TextEditingController controller;
+  final FocusNode focusNode;
   final ValueChanged<String> onChanged;
   final VoidCallback onClear;
   final bool searching;
@@ -513,10 +821,11 @@ class _SearchBar extends StatelessWidget {
     final showClear = !searching && controller.text.isNotEmpty;
 
     return Material(
-      elevation: 3,
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
       borderRadius: BorderRadius.circular(16),
       child: TextField(
         controller: controller,
+        focusNode: focusNode,
         onChanged: onChanged,
         decoration: InputDecoration(
           hintText: '¿A dónde quieres ir?',
@@ -554,44 +863,9 @@ class _SearchHint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      elevation: 3,
-      borderRadius: BorderRadius.circular(16),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Text(message, style: Theme.of(context).textTheme.bodySmall),
-      ),
-    );
-  }
-}
-
-class _SuggestionsList extends StatelessWidget {
-  const _SuggestionsList({required this.suggestions, required this.onTap});
-
-  final List<PlaceSuggestion> suggestions;
-  final ValueChanged<PlaceSuggestion> onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      elevation: 3,
-      borderRadius: BorderRadius.circular(16),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 240),
-        child: ListView.separated(
-          shrinkWrap: true,
-          itemCount: suggestions.length,
-          separatorBuilder: (_, _) => const Divider(height: 1),
-          itemBuilder: (context, index) {
-            final suggestion = suggestions[index];
-            return ListTile(
-              leading: const Icon(Icons.place_outlined),
-              title: Text(suggestion.name, maxLines: 2),
-              onTap: () => onTap(suggestion),
-            );
-          },
-        ),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Text(message, style: Theme.of(context).textTheme.bodySmall),
     );
   }
 }
