@@ -120,6 +120,8 @@ class _NavigationMapState extends State<_NavigationMap> {
   MapLibreMapController? _mapController;
   Timer? _debounce;
   List<PlaceSuggestion> _suggestions = const [];
+  List<Circle> _suggestionCircles = const [];
+  List<Symbol> _suggestionSymbols = const [];
   RouteResult? _route;
   bool _loadingRoute = false;
   bool _searching = false;
@@ -141,6 +143,7 @@ class _NavigationMapState extends State<_NavigationMap> {
       _searchFailed = false;
       _noResults = false;
     });
+    _clearSuggestionMarkers();
 
     if (query.trim().length < 3) return;
 
@@ -154,6 +157,7 @@ class _NavigationMapState extends State<_NavigationMap> {
             _noResults = results.isEmpty;
           });
         }
+        await _showSuggestionMarkers(results);
       } catch (_) {
         // Falla de red o límite de uso de Nominatim (gratis, ~1
         // consulta/segundo): mostramos un aviso en vez de dejar la lista
@@ -171,6 +175,7 @@ class _NavigationMapState extends State<_NavigationMap> {
       _loadingRoute = true;
       _errorMessage = null;
     });
+    await _clearSuggestionMarkers();
     _searchController.text = suggestion.name;
 
     try {
@@ -187,6 +192,86 @@ class _NavigationMapState extends State<_NavigationMap> {
       }
     } finally {
       if (mounted) setState(() => _loadingRoute = false);
+    }
+  }
+
+  Future<void> _clearSuggestionMarkers() async {
+    final controller = _mapController;
+    final circles = _suggestionCircles;
+    final symbols = _suggestionSymbols;
+    _suggestionCircles = const [];
+    _suggestionSymbols = const [];
+    if (controller == null) return;
+
+    try {
+      if (circles.isNotEmpty) await controller.removeCircles(circles);
+      if (symbols.isNotEmpty) await controller.removeSymbols(symbols);
+    } catch (_) {
+      // Ya pudieron haberse borrado (p. ej. por una búsqueda nueva
+      // mientras esta llamada estaba en curso); no es un error real.
+    }
+  }
+
+  /// Muestra cada sugerencia como un punto en el mapa (como en Google Maps),
+  /// no solo en la lista de texto, para que se vea de una su ubicación real.
+  Future<void> _showSuggestionMarkers(List<PlaceSuggestion> suggestions) async {
+    final controller = _mapController;
+    if (controller == null || suggestions.isEmpty) return;
+
+    final circles = <Circle>[];
+    final symbols = <Symbol>[];
+
+    for (var i = 0; i < suggestions.length; i++) {
+      final suggestion = suggestions[i];
+      final data = {'suggestionIndex': i};
+      circles.add(
+        await controller.addCircle(
+          CircleOptions(
+            geometry: suggestion.location,
+            circleColor: '#F9AB00',
+            circleRadius: 7,
+            circleStrokeColor: '#FFFFFF',
+            circleStrokeWidth: 1.5,
+          ),
+          data,
+        ),
+      );
+      symbols.add(
+        await controller.addSymbol(
+          SymbolOptions(
+            geometry: suggestion.location,
+            textField: suggestion.name.split(',').first,
+            textSize: 12,
+            textColor: '#202124',
+            textHaloColor: '#FFFFFF',
+            textHaloWidth: 1.4,
+            textOffset: const Offset(0, 1.4),
+            textAnchor: 'top',
+          ),
+          data,
+        ),
+      );
+    }
+
+    _suggestionCircles = circles;
+    _suggestionSymbols = symbols;
+
+    final bounds = _boundsFor(suggestions.map((s) => s.location).toList());
+    await controller.animateCamera(
+      CameraUpdate.newLatLngBounds(
+        bounds,
+        left: 48,
+        top: 160,
+        right: 48,
+        bottom: 160,
+      ),
+    );
+  }
+
+  void _handleSuggestionMarkerTapped(Map<String, dynamic>? data) {
+    final index = data?['suggestionIndex'] as int?;
+    if (index != null && index < _suggestions.length) {
+      _onSuggestionTap(_suggestions[index]);
     }
   }
 
@@ -238,6 +323,7 @@ class _NavigationMapState extends State<_NavigationMap> {
       _route = null;
       _errorMessage = null;
     });
+    _clearSuggestionMarkers();
     _mapController?.clearLines();
     _mapController?.clearCircles();
   }
@@ -277,7 +363,15 @@ class _NavigationMapState extends State<_NavigationMap> {
           myLocationRenderMode: MyLocationRenderMode.gps,
           compassEnabled: true,
           trackCameraPosition: true,
-          onMapCreated: (controller) => _mapController = controller,
+          onMapCreated: (controller) {
+            _mapController = controller;
+            controller.onCircleTapped.add(
+              (circle) => _handleSuggestionMarkerTapped(circle.data),
+            );
+            controller.onSymbolTapped.add(
+              (symbol) => _handleSuggestionMarkerTapped(symbol.data),
+            );
+          },
         ),
         SafeArea(
           child: Padding(
