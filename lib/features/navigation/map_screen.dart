@@ -1,6 +1,13 @@
+import 'dart:async';
+
 import 'package:geolocator/geolocator.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'models/place_suggestion.dart';
+import 'models/route_result.dart';
+import 'services/geocoding_service.dart';
+import 'services/routing_service.dart';
 
 /// Estilo de mapa gratuito, sin API key, provisto por OpenFreeMap.
 /// https://openfreemap.org — sin límite de uso, ideal para la regla
@@ -92,29 +99,318 @@ class _MapScreenState extends State<MapScreen> {
               'Ajustes > Apps > RutaClara > Permisos > Ubicación.',
           onRetry: Geolocator.openAppSettings,
         ),
-        _PermissionState.granted => const _Map3D(),
+        _PermissionState.granted => const _NavigationMap(),
       },
     );
   }
 }
 
-class _Map3D extends StatelessWidget {
-  const _Map3D();
+class _NavigationMap extends StatefulWidget {
+  const _NavigationMap();
+
+  @override
+  State<_NavigationMap> createState() => _NavigationMapState();
+}
+
+class _NavigationMapState extends State<_NavigationMap> {
+  final _geocodingService = GeocodingService();
+  final _routingService = RoutingService();
+  final _searchController = TextEditingController();
+
+  MapLibreMapController? _mapController;
+  Timer? _debounce;
+  List<PlaceSuggestion> _suggestions = const [];
+  RouteResult? _route;
+  bool _loadingRoute = false;
+  String? _errorMessage;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _onQueryChanged(String query) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 600), () async {
+      final results = await _geocodingService.search(query);
+      if (mounted) setState(() => _suggestions = results);
+    });
+  }
+
+  Future<void> _onSuggestionTap(PlaceSuggestion suggestion) async {
+    setState(() {
+      _suggestions = const [];
+      _loadingRoute = true;
+      _errorMessage = null;
+    });
+    _searchController.text = suggestion.name;
+
+    try {
+      final position = await Geolocator.getCurrentPosition();
+      final origin = LatLng(position.latitude, position.longitude);
+      final route = await _routingService.getRoute(origin, suggestion.location);
+      await _drawRoute(origin, suggestion.location, route);
+      if (mounted) setState(() => _route = route);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _errorMessage = 'No se pudo calcular la ruta. Intenta de nuevo.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loadingRoute = false);
+    }
+  }
+
+  Future<void> _drawRoute(
+    LatLng origin,
+    LatLng destination,
+    RouteResult route,
+  ) async {
+    final controller = _mapController;
+    if (controller == null) return;
+
+    await controller.clearLines();
+    await controller.clearCircles();
+
+    await controller.addLine(
+      LineOptions(
+        geometry: route.points,
+        lineColor: '#1A73E8',
+        lineWidth: 5,
+      ),
+    );
+    await controller.addCircle(
+      CircleOptions(
+        geometry: destination,
+        circleColor: '#D93025',
+        circleRadius: 8,
+      ),
+    );
+
+    final bounds = _boundsFor(route.points);
+    await controller.animateCamera(
+      CameraUpdate.newLatLngBounds(
+        bounds,
+        left: 48,
+        top: 160,
+        right: 48,
+        bottom: 220,
+      ),
+    );
+  }
+
+  LatLngBounds _boundsFor(List<LatLng> points) {
+    var minLat = points.first.latitude;
+    var maxLat = points.first.latitude;
+    var minLng = points.first.longitude;
+    var maxLng = points.first.longitude;
+
+    for (final point in points) {
+      if (point.latitude < minLat) minLat = point.latitude;
+      if (point.latitude > maxLat) maxLat = point.latitude;
+      if (point.longitude < minLng) minLng = point.longitude;
+      if (point.longitude > maxLng) maxLng = point.longitude;
+    }
+
+    return LatLngBounds(
+      southwest: LatLng(minLat, minLng),
+      northeast: LatLng(maxLat, maxLng),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return MapLibreMap(
-      styleString: _mapStyleUrl,
-      initialCameraPosition: const CameraPosition(
-        target: _callaoFallback,
-        zoom: 16,
-        tilt: 55,
+    return Stack(
+      children: [
+        MapLibreMap(
+          styleString: _mapStyleUrl,
+          initialCameraPosition: const CameraPosition(
+            target: _callaoFallback,
+            zoom: 16,
+            tilt: 55,
+          ),
+          myLocationEnabled: true,
+          myLocationTrackingMode: MyLocationTrackingMode.trackingGps,
+          myLocationRenderMode: MyLocationRenderMode.gps,
+          compassEnabled: true,
+          trackCameraPosition: true,
+          onMapCreated: (controller) => _mapController = controller,
+        ),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: .stretch,
+              children: [
+                _SearchBar(
+                  controller: _searchController,
+                  onChanged: _onQueryChanged,
+                ),
+                if (_suggestions.isNotEmpty)
+                  _SuggestionsList(
+                    suggestions: _suggestions,
+                    onTap: _onSuggestionTap,
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (_loadingRoute)
+          const Positioned(
+            top: 80,
+            left: 0,
+            right: 0,
+            child: Center(child: CircularProgressIndicator()),
+          ),
+        if (_errorMessage != null)
+          Positioned(
+            bottom: 24,
+            left: 24,
+            right: 24,
+            child: _ErrorBanner(message: _errorMessage!),
+          ),
+        if (_route != null)
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            child: _EtaCard(route: _route!),
+          ),
+      ],
+    );
+  }
+}
+
+class _SearchBar extends StatelessWidget {
+  const _SearchBar({required this.controller, required this.onChanged});
+
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      elevation: 3,
+      borderRadius: BorderRadius.circular(16),
+      child: TextField(
+        controller: controller,
+        onChanged: onChanged,
+        decoration: const InputDecoration(
+          hintText: '¿A dónde quieres ir?',
+          prefixIcon: Icon(Icons.search_rounded),
+          border: InputBorder.none,
+          contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        ),
       ),
-      myLocationEnabled: true,
-      myLocationTrackingMode: MyLocationTrackingMode.trackingGps,
-      myLocationRenderMode: MyLocationRenderMode.gps,
-      compassEnabled: true,
-      trackCameraPosition: true,
+    );
+  }
+}
+
+class _SuggestionsList extends StatelessWidget {
+  const _SuggestionsList({required this.suggestions, required this.onTap});
+
+  final List<PlaceSuggestion> suggestions;
+  final ValueChanged<PlaceSuggestion> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      elevation: 3,
+      borderRadius: BorderRadius.circular(16),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 240),
+        child: ListView.separated(
+          shrinkWrap: true,
+          itemCount: suggestions.length,
+          separatorBuilder: (_, _) => const Divider(height: 1),
+          itemBuilder: (context, index) {
+            final suggestion = suggestions[index];
+            return ListTile(
+              leading: const Icon(Icons.place_outlined),
+              title: Text(suggestion.name, maxLines: 2),
+              onTap: () => onTap(suggestion),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _ErrorBanner extends StatelessWidget {
+  const _ErrorBanner({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Theme.of(context).colorScheme.errorContainer,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Text(
+          message,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onErrorContainer,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EtaCard extends StatelessWidget {
+  const _EtaCard({required this.route});
+
+  final RouteResult route;
+
+  @override
+  Widget build(BuildContext context) {
+    final arrival = DateTime.now().add(route.duration);
+    final minutes = route.duration.inMinutes;
+    final hh = arrival.hour.toString().padLeft(2, '0');
+    final mm = arrival.minute.toString().padLeft(2, '0');
+
+    return SafeArea(
+      child: Material(
+        elevation: 6,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            mainAxisAlignment: .spaceBetween,
+            children: [
+              _EtaStat(label: 'Llegada', value: '$hh:$mm'),
+              _EtaStat(label: 'Duración', value: '$minutes min'),
+              _EtaStat(
+                label: 'Distancia',
+                value: '${route.distanceKm.toStringAsFixed(1)} km',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EtaStat extends StatelessWidget {
+  const _EtaStat({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(value, style: Theme.of(context).textTheme.titleMedium),
+        Text(label, style: Theme.of(context).textTheme.bodySmall),
+      ],
     );
   }
 }
