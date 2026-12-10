@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:maplibre_gl/maplibre_gl.dart';
 
+import '../models/maneuver_step.dart';
 import '../models/route_result.dart';
 import 'polyline_codec.dart';
 
@@ -26,6 +27,7 @@ class RoutingService {
       'costing': 'auto',
       'units': 'kilometers',
       'alternates': 2,
+      'language': 'es-ES',
     });
 
     final response = await http
@@ -56,10 +58,19 @@ class RoutingService {
     final leg = (trip['legs'] as List).first as Map<String, dynamic>;
     final summary = trip['summary'] as Map<String, dynamic>;
 
+    final maneuvers = <ManeuverStep>[
+      for (final m in (leg['maneuvers'] as List? ?? const []))
+        ManeuverStep(
+          instruction: (m as Map<String, dynamic>)['instruction'] as String,
+          beginShapeIndex: m['begin_shape_index'] as int,
+        ),
+    ];
+
     return RouteResult(
       points: decodePolyline(leg['shape'] as String),
       distanceKm: (summary['length'] as num).toDouble(),
       duration: Duration(seconds: (summary['time'] as num).round()),
+      maneuvers: maneuvers,
     );
   }
 }

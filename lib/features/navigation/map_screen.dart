@@ -11,6 +11,7 @@ import 'services/favorites_service.dart';
 import 'services/geocoding_service.dart';
 import 'services/routing_service.dart';
 import 'widgets/camera_alert_banner.dart';
+import 'widgets/navigation_overlay.dart';
 import 'widgets/speedometer.dart';
 
 /// Estilo de mapa gratuito, sin API key, provisto por OpenFreeMap.
@@ -136,6 +137,7 @@ class _NavigationMapState extends State<_NavigationMap> {
   int _selectedRouteIndex = 0;
   LatLng? _destination;
   bool _loadingRoute = false;
+  bool _navigating = false;
   bool _searching = false;
   bool _searchFailed = false;
   bool _noResults = false;
@@ -470,6 +472,28 @@ class _NavigationMapState extends State<_NavigationMap> {
     _drawRoutes(destination, _routeOptions, index);
   }
 
+  void _startNavigation() {
+    if (_destination == null || _routeOptions.isEmpty) return;
+    setState(() => _navigating = true);
+  }
+
+  Future<void> _stopNavigation() async {
+    setState(() => _navigating = false);
+    final controller = _mapController;
+    final destination = _destination;
+    if (controller == null || destination == null) return;
+    await controller.animateCamera(
+      CameraUpdate.newCameraPosition(
+        CameraPosition(
+          target: _routeOptions[_selectedRouteIndex].points.first,
+          bearing: 0,
+          tilt: 0,
+        ),
+      ),
+    );
+    await _drawRoutes(destination, _routeOptions, _selectedRouteIndex);
+  }
+
   void _clearSearch() {
     _debounce?.cancel();
     _searchController.clear();
@@ -480,6 +504,7 @@ class _NavigationMapState extends State<_NavigationMap> {
       _routeOptions = const [];
       _selectedRouteIndex = 0;
       _destination = null;
+      _navigating = false;
       _errorMessage = null;
       _pickingFavorite = null;
     });
@@ -536,40 +561,43 @@ class _NavigationMapState extends State<_NavigationMap> {
             );
           },
         ),
-        Positioned(
-          top: 0,
-          left: 12,
-          right: 12,
-          child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Material(
-                    color: Colors.white,
-                    shape: const CircleBorder(),
-                    elevation: 2,
-                    child: PopupMenuButton<String>(
-                      icon: const Icon(Icons.menu_rounded, color: Colors.black87),
-                      onSelected: (value) {
-                        if (value == 'apagar') _confirmExit(context);
-                      },
-                      itemBuilder: (context) => const [
-                        PopupMenuItem(value: 'apagar', child: Text('Apagar')),
-                      ],
+        if (!_navigating)
+          Positioned(
+            top: 0,
+            left: 12,
+            right: 12,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Material(
+                      color: Colors.white,
+                      shape: const CircleBorder(),
+                      elevation: 2,
+                      child: PopupMenuButton<String>(
+                        icon: const Icon(Icons.menu_rounded, color: Colors.black87),
+                        onSelected: (value) {
+                          if (value == 'apagar') _confirmExit(context);
+                        },
+                        itemBuilder: (context) => const [
+                          PopupMenuItem(value: 'apagar', child: Text('Apagar')),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Expanded(child: CameraAlertBanner()),
-                ],
+                    const SizedBox(width: 8),
+                    const Expanded(child: CameraAlertBanner()),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
         Positioned(
           left: 12,
-          bottom: _routeOptions.isEmpty ? 200 : 150,
+          bottom: _navigating
+              ? 24
+              : (_routeOptions.isEmpty ? 200 : 150),
           child: SafeArea(child: const Speedometer()),
         ),
         if (_loadingRoute)
@@ -579,14 +607,22 @@ class _NavigationMapState extends State<_NavigationMap> {
             right: 0,
             child: Center(child: CircularProgressIndicator()),
           ),
-        if (_errorMessage != null)
+        if (_errorMessage != null && !_navigating)
           Positioned(
             bottom: 170,
             left: 24,
             right: 24,
             child: _ErrorBanner(message: _errorMessage!),
           ),
-        if (_routeOptions.isNotEmpty)
+        if (_navigating)
+          NavigationOverlay(
+            key: ValueKey(_destination),
+            initialRoute: _routeOptions[_selectedRouteIndex],
+            destination: _destination!,
+            mapController: _mapController!,
+            onEnd: _stopNavigation,
+          )
+        else if (_routeOptions.isNotEmpty)
           Positioned(
             bottom: 0,
             left: 0,
@@ -595,6 +631,7 @@ class _NavigationMapState extends State<_NavigationMap> {
               routes: _routeOptions,
               selectedIndex: _selectedRouteIndex,
               onSelect: _selectRoute,
+              onStartNavigation: _startNavigation,
             ),
           )
         else
@@ -965,11 +1002,13 @@ class _EtaCard extends StatelessWidget {
     required this.routes,
     required this.selectedIndex,
     required this.onSelect,
+    required this.onStartNavigation,
   });
 
   final List<RouteResult> routes;
   final int selectedIndex;
   final ValueChanged<int> onSelect;
+  final VoidCallback onStartNavigation;
 
   @override
   Widget build(BuildContext context) {
@@ -1006,6 +1045,15 @@ class _EtaCard extends StatelessWidget {
                     value: '${route.distanceKm.toStringAsFixed(1)} km',
                   ),
                 ],
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: onStartNavigation,
+                  icon: const Icon(Icons.navigation_rounded),
+                  label: const Text('Iniciar'),
+                ),
               ),
             ],
           ),

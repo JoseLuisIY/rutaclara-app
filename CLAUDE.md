@@ -152,7 +152,21 @@ JDK 21, Flutter 3.50.2 (stable).
     detrás de ellas). En Android cierra la app de verdad; en iPhone no se
     podrá replicar igual porque Apple no deja que una app se cierre sola
     (se avisa al usuario cuando construyamos la versión iOS).
-- [ ] **Fase 2** — Guía de carriles con voz + vista de cruces complicados.
+- [~] **Fase 2** — Guía de carriles con voz + vista de cruces complicados.
+  - [x] **2a** — Navegación en curso: botón "Iniciar" en la tarjeta de ETA
+    activa un modo de navegación con cámara 3D (inclinada, zoom cercano)
+    que sigue al usuario y gira hacia donde avanza, con un banner arriba
+    mostrando la próxima maniobra (texto en español, pedido a Valhalla)
+    y la distancia hasta ella. Si el usuario se desvía más de 60 m de la
+    ruta por más de 8 segundos, se recalcula sola. Botón "Terminar" para
+    salir. Avisa solo al llegar (menos de 30 m del destino). *Compilado y
+    firmado correctamente; pendiente de prueba real en el Redmi
+    (requiere moverse en auto o moto).*
+  - [ ] **2b** — Avisos por voz (texto a voz) de cada maniobra.
+  - [ ] **2c** — Guía de carriles en pantalla (qué carril tomar, con los
+    tags `turn:lanes` de OSM).
+  - [ ] **2d** — Vista ampliada 3D de cruces complicados (óvalos,
+    intercambios viales).
 - [ ] **Fase 3** — Reportes de la comunidad + alertas de lugares cerrados.
 - [ ] **Fase 4** — Mapas offline, optimización de rendimiento, compartir
   viaje por WhatsApp.
@@ -161,11 +175,12 @@ JDK 21, Flutter 3.50.2 (stable).
 
 ## Dónde estamos ahora
 
-**Fase 1a y 1b confirmadas por el usuario.** **Fase 1c construida y
-compilando bien en CI**: velocímetro flotante que muestra la velocidad GPS
-actual y el límite de la vía (cuando OpenStreetMap lo tiene etiquetado),
-se pone rojo y vibra una vez si se excede. Falta que el usuario la pruebe
-moviéndose en auto/moto y confirme antes de pasar a la Fase 2.
+**Fase 1 (a, b, c, d) construida y compilando bien en CI.** Entrando a la
+**Fase 2** con el primer paso (2a, navegación en curso) ya construido.
+Varias cosas están pendientes de que el usuario las pruebe moviéndose en
+auto/moto en el Redmi: el velocímetro (1c), los avisos de radares/peajes
+(1c) y ahora la navegación en curso con cámara 3D y recálculo automático
+(2a).
 
 ## Cómo descargar el APK
 
