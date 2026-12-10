@@ -1,7 +1,21 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Firma de CI: generada una sola vez y guardada en GitHub Secrets, para que
+// todos los builds de GitHub Actions tengan la misma firma y las apps se
+// puedan actualizar sin desinstalar. Si el archivo no existe (build local),
+// se usa la firma de debug de siempre, sin romper nada.
+val keyPropertiesFile = rootProject.file("key.properties")
+val hasCiSigning = keyPropertiesFile.exists()
+val keyProperties = Properties()
+if (hasCiSigning) {
+    keyProperties.load(FileInputStream(keyPropertiesFile))
 }
 
 android {
@@ -30,11 +44,25 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasCiSigning) {
+            create("ci") {
+                storeFile = file(keyProperties["storeFile"] as String)
+                storePassword = keyProperties["storePassword"] as String
+                keyAlias = keyProperties["keyAlias"] as String
+                keyPassword = keyProperties["keyPassword"] as String
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasCiSigning) {
+                signingConfigs.getByName("ci")
+            } else {
+                // Build local sin secrets de CI: firma de debug de siempre.
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }
