@@ -28,8 +28,21 @@ class RouteProgress {
 class RouteProgressTracker {
   RouteProgressTracker(this.route) : _cumulativeMeters = _buildCumulative(route.points);
 
+  /// Cuántos puntos hacia atrás/adelante del último encontrado se revisan
+  /// primero, antes de buscar en toda la ruta. Mientras se avanza por la
+  /// ruta normalmente, con esto alcanza de sobra y evita recorrer rutas
+  /// largas completas en cada posición nueva del GPS.
+  static const _searchWindowBehind = 20;
+  static const _searchWindowAhead = 200;
+
+  /// Si ni buscando en esa ventana se encuentra un punto razonablemente
+  /// cerca, probablemente el usuario saltó de posición (recién empezó a
+  /// navegar, o el GPS tuvo un salto raro): ahí sí se revisa toda la ruta.
+  static const _windowMissThresholdMeters = 150.0;
+
   final RouteResult route;
   final List<double> _cumulativeMeters;
+  int _lastIndex = 0;
 
   static List<double> _buildCumulative(List<LatLng> points) {
     final cumulative = List<double>.filled(points.length, 0);
@@ -45,22 +58,54 @@ class RouteProgressTracker {
     return cumulative;
   }
 
-  RouteProgress locate(LatLng current) {
-    final points = route.points;
-    var bestIndex = 0;
+  double _distanceToPoint(LatLng current, int index) {
+    final point = route.points[index];
+    return Geolocator.distanceBetween(
+      current.latitude,
+      current.longitude,
+      point.latitude,
+      point.longitude,
+    );
+  }
+
+  (int, double) _nearestIndexInRange(LatLng current, int start, int end) {
+    var bestIndex = start;
     var bestDistance = double.infinity;
-    for (var i = 0; i < points.length; i++) {
-      final distance = Geolocator.distanceBetween(
-        current.latitude,
-        current.longitude,
-        points[i].latitude,
-        points[i].longitude,
-      );
+    for (var i = start; i <= end; i++) {
+      final distance = _distanceToPoint(current, i);
       if (distance < bestDistance) {
         bestDistance = distance;
         bestIndex = i;
       }
     }
+    return (bestIndex, bestDistance);
+  }
+
+  RouteProgress locate(LatLng current) {
+    final points = route.points;
+    final windowStart = (_lastIndex - _searchWindowBehind).clamp(
+      0,
+      points.length - 1,
+    );
+    final windowEnd = (_lastIndex + _searchWindowAhead).clamp(
+      0,
+      points.length - 1,
+    );
+
+    var (bestIndex, bestDistance) = _nearestIndexInRange(
+      current,
+      windowStart,
+      windowEnd,
+    );
+
+    if (bestDistance > _windowMissThresholdMeters) {
+      (bestIndex, bestDistance) = _nearestIndexInRange(
+        current,
+        0,
+        points.length - 1,
+      );
+    }
+    _lastIndex = bestIndex;
 
     final maneuvers = route.maneuvers;
     var maneuverIndex = 0;

@@ -291,11 +291,20 @@ no guarda nada (no se pierde información, solo falta conectarlo).
     navegación en curso pedían cada uno su propia transmisión de GPS por
     separado (3 veces el mismo trabajo). Ahora comparten una sola
     (`LocationService`), así el GPS del teléfono se despierta menos veces
-    — menos batería y procesador gastados sin necesidad. *Compilado y
-    firmado correctamente; pendiente de notar la diferencia real en el
-    Redmi.* Quedan más pasos de esta fase (simplificar el cálculo de
-    posición en rutas largas durante la navegación, medir fps/batería
-    reales).
+    — menos batería y procesador gastados sin necesidad. Segundo paso:
+    durante la navegación, cada posición nueva del GPS comparaba tu
+    ubicación contra *todos* los puntos de la ruta para saber dónde ibas;
+    ahora primero busca solo cerca de dónde estabas la última vez (mucho
+    menos cálculo en rutas largas), y solo revisa toda la ruta si hace
+    falta (por ejemplo, al empezar a navegar o si el GPS da un salto
+    raro). *Compilado y firmado correctamente; pendiente de notar la
+    diferencia real en el Redmi.*
+
+    Queda pendiente "aligerar el mapa en 3D": no se toca todavía porque
+    bajar la inclinación o el detalle del mapa sin medir antes podría
+    verse peor sin realmente mejorar nada — antes de tocar eso hace falta
+    medir fps/batería de verdad en el Redmi para saber si el mapa es
+    realmente el cuello de botella o si ya alcanzó con estos dos pasos.
 - [ ] **Fase 5** — Pruebas en pistas reales del Callao y Lima, publicación
   en Google Play.
 
