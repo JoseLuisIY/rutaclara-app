@@ -16,6 +16,7 @@ import 'services/favorites_service.dart';
 import 'services/geocoding_service.dart';
 import 'services/reports_service.dart';
 import 'services/routing_service.dart';
+import 'services/settings_service.dart';
 import 'services/speech_service.dart';
 import 'widgets/camera_alert_banner.dart';
 import 'widgets/navigation_overlay.dart';
@@ -418,10 +419,12 @@ class _NavigationMapState extends State<_NavigationMap> {
   void _openOfflineMapsSheet(BuildContext context) {
     final controller = _mapController;
     if (controller == null) return;
+    final styleUrl = mapStyleUrlFor(Theme.of(context).brightness);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (context) => OfflineMapsSheet(mapController: controller),
+      builder: (context) =>
+          OfflineMapsSheet(mapController: controller, styleUrl: styleUrl),
     );
   }
 
@@ -901,7 +904,7 @@ class _NavigationMapState extends State<_NavigationMap> {
     return Stack(
       children: [
         MapLibreMap(
-          styleString: mapStyleUrl,
+          styleString: mapStyleUrlFor(Theme.of(context).brightness),
           initialCameraPosition: const CameraPosition(
             target: _callaoFallback,
             zoom: 16,
@@ -951,16 +954,28 @@ class _NavigationMapState extends State<_NavigationMap> {
                           switch (value) {
                             case 'offline':
                               _openOfflineMapsSheet(context);
+                            case 'contraste':
+                              SettingsService().setHighContrast(
+                                !highContrastNotifier.value,
+                              );
                             case 'apagar':
                               _confirmExit(context);
                           }
                         },
-                        itemBuilder: (context) => const [
-                          PopupMenuItem(
+                        itemBuilder: (context) => [
+                          const PopupMenuItem(
                             value: 'offline',
                             child: Text('Mapas sin conexión'),
                           ),
-                          PopupMenuItem(value: 'apagar', child: Text('Apagar')),
+                          CheckedPopupMenuItem(
+                            value: 'contraste',
+                            checked: highContrastNotifier.value,
+                            child: const Text('Alto contraste'),
+                          ),
+                          const PopupMenuItem(
+                            value: 'apagar',
+                            child: Text('Apagar'),
+                          ),
                         ],
                       ),
                     ),

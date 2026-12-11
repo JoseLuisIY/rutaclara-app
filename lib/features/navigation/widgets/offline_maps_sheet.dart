@@ -1,17 +1,24 @@
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../map_style.dart';
-
 /// Hoja para descargar el mapa de la zona que se está viendo, para usarla
 /// sin conexión a internet (función 6 del proyecto). Usa el manejador de
 /// mapas sin conexión que ya trae MapLibre, así que no hace falta ningún
 /// servidor ni paquete nuevo: solo guarda en el teléfono los mismos tiles
 /// gratis de OpenFreeMap que ya usa el mapa en vivo.
 class OfflineMapsSheet extends StatefulWidget {
-  const OfflineMapsSheet({super.key, required this.mapController});
+  const OfflineMapsSheet({
+    super.key,
+    required this.mapController,
+    required this.styleUrl,
+  });
 
   final MapLibreMapController mapController;
+
+  /// El estilo que el mapa en vivo está usando ahora mismo (claro u
+  /// oscuro, según el modo noche automático): debe coincidir para que
+  /// las vías descargadas se vean igual que en el mapa en vivo.
+  final String styleUrl;
 
   @override
   State<OfflineMapsSheet> createState() => _OfflineMapsSheetState();
@@ -59,7 +66,7 @@ class _OfflineMapsSheetState extends State<OfflineMapsSheet> {
       await downloadOfflineRegion(
         OfflineRegionDefinition(
           bounds: bounds,
-          mapStyleUrl: mapStyleUrl,
+          mapStyleUrl: widget.styleUrl,
           minZoom: (zoom - 2).clamp(0, 20),
           maxZoom: (zoom + 2).clamp(0, 20),
         ),

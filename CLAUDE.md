@@ -199,6 +199,22 @@ no guarda nada (no se pierde información, solo falta conectarlo).
   más adelante (no en el MVP): S/ 4.90/mes o S/ 49/año, solo para extras
   (mapas offline avanzados, realidad aumentada).
 - Accesible: textos grandes, alto contraste, modo noche automático.
+  **[x] Construido**: textos grandes ya funciona solo (la app respeta el
+  tamaño de letra que el usuario tenga puesto en Ajustes > Pantalla de su
+  celular, sin nada que programar aparte). Modo noche automático: la app
+  ya sigue el tema oscuro del sistema (`ThemeMode.system`), y ahora
+  también el mapa en sí cambia a un estilo oscuro (no solo los botones y
+  tarjetas) usando el estilo "dark" gratis de OpenFreeMap — se elige
+  según el tema del celular al abrir la app o reabrir el mapa; si el
+  cambio automático de modo oscuro de Android se dispara mientras la app
+  ya está abierta, el mapa (no así el resto de la pantalla) recién se
+  pone oscuro la próxima vez que se reabra la app o se recalcule una
+  ruta (limitación conocida, por lo delicado que es cambiarle el estilo
+  a un mapa ya cargado sin perder los puntos y rutas dibujados). Alto
+  contraste: nuevo interruptor en el menú (☰ → "Alto contraste"), que
+  genera una paleta de colores de más contraste a partir del mismo color
+  base de RutaClara (texto más marcado, bordes más definidos); se guarda
+  en el celular y queda activado hasta que se vuelva a tocar.
 - Privacidad: ubicación anonimizada, nunca se vende.
 
 ## Orden de fases
