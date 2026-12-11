@@ -11,9 +11,11 @@ import 'package:share_plus/share_plus.dart';
 import 'map_style.dart';
 import 'models/community_report.dart';
 import 'models/place_suggestion.dart';
+import 'models/poi_category.dart';
 import 'models/route_result.dart';
 import 'services/favorites_service.dart';
 import 'services/geocoding_service.dart';
+import 'services/poi_search_service.dart';
 import 'services/reports_service.dart';
 import 'services/routing_service.dart';
 import 'services/settings_service.dart';
@@ -129,6 +131,7 @@ class _NavigationMapState extends State<_NavigationMap> {
   final _routingService = RoutingService();
   final _favoritesService = FavoritesService();
   final _reportsService = ReportsService();
+  final _poiSearchService = PoiSearchService();
   final _speechService = SpeechService();
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
@@ -291,6 +294,44 @@ class _NavigationMapState extends State<_NavigationMap> {
         if (mounted) setState(() => _listening = false);
       },
     );
+  }
+
+  /// Toca un ícono de categoría (Grifo, Comida, Farmacia, Cajero, Parqueo):
+  /// busca lo más cercano de ese tipo, sin tener que escribir nada. A
+  /// diferencia del buscador de texto (que usa Nominatim, por nombre), esto
+  /// usa Overpass (datos de OpenStreetMap por categoría), igual que los
+  /// radares/peajes.
+  Future<void> _searchCategory(PoiCategory category) async {
+    final center = _myLocation;
+    _searchController.clear();
+    _searchFocusNode.unfocus();
+    setState(() {
+      _suggestions = const [];
+      _searchFailed = false;
+      _noResults = false;
+    });
+    await _clearSuggestionMarkers();
+
+    if (center == null) {
+      if (mounted) setState(() => _searchFailed = true);
+      return;
+    }
+
+    if (mounted) setState(() => _searching = true);
+    try {
+      final results = await _poiSearchService.nearby(center, category);
+      if (mounted) {
+        setState(() {
+          _suggestions = results;
+          _noResults = results.isEmpty;
+        });
+      }
+      await _showSuggestionMarkers(results);
+    } catch (_) {
+      if (mounted) setState(() => _searchFailed = true);
+    } finally {
+      if (mounted) setState(() => _searching = false);
+    }
   }
 
   /// Se llama al tocar una sugerencia de la búsqueda o un pin en el mapa.
@@ -1083,6 +1124,7 @@ class _NavigationMapState extends State<_NavigationMap> {
             onFavoriteTap: _onFavoriteTap,
             recents: _recents,
             myLocation: _myLocation,
+            onCategoryTap: _searchCategory,
           ),
       ],
     );
@@ -1120,6 +1162,7 @@ class _SearchSheet extends StatelessWidget {
     required this.canAddStop,
     required this.onAddStop,
     required this.onRemoveStop,
+    required this.onCategoryTap,
   });
 
   final TextEditingController controller;
@@ -1160,6 +1203,10 @@ class _SearchSheet extends StatelessWidget {
   final bool canAddStop;
   final VoidCallback onAddStop;
   final ValueChanged<int> onRemoveStop;
+
+  /// Toca un ícono de categoría (Grifo, Comida, Farmacia, Cajero, Parqueo):
+  /// busca lo más cercano de ese tipo.
+  final ValueChanged<PoiCategory> onCategoryTap;
 
   /// Distancia en línea recta hasta [place], formateada como Waze
   /// ("850 m" o "6.4 km"), o null si no hay posición del usuario aún.
@@ -1279,6 +1326,8 @@ class _SearchSheet extends StatelessWidget {
                   university: university,
                   onTap: onFavoriteTap,
                 ),
+                const SizedBox(height: 16),
+                _CategoryRow(onTap: onCategoryTap),
                 if (recents.isNotEmpty) ...[
                   const SizedBox(height: 20),
                   Text(
@@ -1555,6 +1604,83 @@ class _FavoriteButton extends StatelessWidget {
                   fontWeight: FontWeight.bold,
                   color: color,
                 ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Fila de íconos de categoría (Grifo, Comida, Farmacia, Cajero, Parqueo),
+/// estilo Waze/Google Maps: buscan lo más cercano de ese tipo con un solo
+/// toque, sin escribir nada.
+class _CategoryRow extends StatelessWidget {
+  const _CategoryRow({required this.onTap});
+
+  final ValueChanged<PoiCategory> onTap;
+
+  static const _icons = {
+    PoiCategory.fuel: Icons.local_gas_station_rounded,
+    PoiCategory.restaurant: Icons.restaurant_rounded,
+    PoiCategory.pharmacy: Icons.local_pharmacy_rounded,
+    PoiCategory.atm: Icons.local_atm_rounded,
+    PoiCategory.parking: Icons.local_parking_rounded,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 64,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          for (final category in PoiCategory.values)
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: _CategoryButton(
+                icon: _icons[category]!,
+                label: category.label,
+                onTap: () => onTap(category),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CategoryButton extends StatelessWidget {
+  const _CategoryButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.primary;
+    return Material(
+      color: color.withValues(alpha: 0.1),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Column(
+            mainAxisSize: .min,
+            children: [
+              Icon(icon, size: 20, color: color),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
               ),
             ],
           ),

@@ -297,6 +297,17 @@ no guarda nada (no se pierde información, solo falta conectarlo).
     encuentra ninguno, usa el idioma por defecto del teléfono. Pide
     permiso de micrófono la primera vez. *Compilado y firmado
     correctamente; pendiente de prueba real en el Redmi.*
+
+    Además: **búsqueda por categoría** (estilo Waze/Google Maps). Debajo
+    de Casa/Trabajo/Universidad hay una fila de íconos — **Grifo,
+    Comida, Farmacia, Cajero, Parqueo** — que al tocarlos buscan lo más
+    cercano de ese tipo (hasta 5 km), sin escribir nada. Es distinto del
+    buscador de texto: Nominatim (el buscador de Waze) busca por
+    *nombre*, no por "lo más cercano de este tipo", así que esto usa
+    **Overpass** (igual que los radares/peajes de la 1c) para encontrar
+    todos los lugares con esa etiqueta de OpenStreetMap cerca del
+    usuario, ordenados por distancia. *Compilado y firmado
+    correctamente; pendiente de prueba real en el Redmi.*
   - [~] **1c** — Velocímetro con límite de la vía (maxspeed de OSM, vía
     `/locate` de Valhalla). Rojo + vibración si se excede. Además, aviso
     de radares de velocidad, cámaras de semáforo y peajes cercanos (datos
@@ -357,10 +368,21 @@ no guarda nada (no se pierde información, solo falta conectarlo).
     posición GPS actual, igual que el botón de reportar (que mientras se
     navega estaba oculto, porque tocar la pantalla manejando no es
     seguro). Reconoce frases con esas palabras clave en cualquier orden,
-    no una frase exacta. No es un micrófono "siempre escuchando" (eso
+    no una frase exacta, ignora tildes (para que "tráfico" y "trafico"
+    cuenten igual) y acepta varias formas de decir lo mismo ("para la
+    navegación", "ya no quiero", "choque", "malogrado", etc.). Y, para
+    no tener que mirar la pantalla mientras se maneja, **responde en voz
+    lo que entendió** (usando el mismo motor de texto a voz de los
+    avisos de maniobra): "Cancelando la navegación", "Reportando un
+    hueco. Gracias por avisar", o si no reconoció nada, un aviso con
+    ejemplos de qué decir. No es un micrófono "siempre escuchando" (eso
     gastaría mucha batería y podría confundir conversaciones o la radio
     del auto con comandos): hay que tocar el ícono cada vez antes de
-    hablar, igual que el buscador por voz.
+    hablar, igual que el buscador por voz. Esto no es un asistente con
+    inteligencia artificial de verdad (eso tendría costo por cada
+    consulta): es reconocimiento de palabras clave, gratis y en el
+    celular, pero cubre bien las órdenes cortas que de verdad se
+    necesitan manejando.
 - [~] **Fase 3** — Reportes de la comunidad + alertas de lugares cerrados.
   - [~] **3a** — Botón de reportar (ícono de alerta, estilo Waze) abre una
     hoja para elegir Tráfico / Accidente / Policía / Hueco / Vía cerrada /

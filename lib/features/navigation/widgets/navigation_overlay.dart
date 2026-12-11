@@ -156,45 +156,90 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
   bool _containsAny(String text, List<String> keywords) =>
       keywords.any((keyword) => text.contains(keyword));
 
+  /// Pasa a minúsculas y quita tildes, para no tener que repetir cada
+  /// palabra clave dos veces ("trafico" y "tráfico") y entender mejor lo
+  /// que dice el reconocimiento de voz, que no siempre pone tildes.
+  String _normalize(String text) => text
+      .toLowerCase()
+      .replaceAll('á', 'a')
+      .replaceAll('é', 'e')
+      .replaceAll('í', 'i')
+      .replaceAll('ó', 'o')
+      .replaceAll('ú', 'u')
+      .replaceAll('ñ', 'n')
+      .trim();
+
+  static const _cancelKeywords = [
+    'cancela',
+    'cancelar',
+    'termina',
+    'terminar',
+    'detener',
+    'para la navegacion',
+    'ya no quiero',
+    'ya no sigas',
+    'sal de aqui',
+    'salir',
+  ];
+
+  static const _reportTriggerKeywords = [
+    'reporta',
+    'reportar',
+    'avisa',
+    'avisar',
+    'hay',
+    'cuidado',
+    'ojo',
+    'alerta',
+  ];
+
   ReportType? _matchReportType(String text) {
-    if (!_containsAny(text, ['reporta', 'reportar', 'avisa', 'hay'])) {
-      return null;
-    }
+    if (!_containsAny(text, _reportTriggerKeywords)) return null;
     if (text.contains('hueco')) return ReportType.pothole;
-    if (_containsAny(text, ['trafico', 'tráfico'])) return ReportType.traffic;
-    if (text.contains('accidente')) return ReportType.accident;
-    if (_containsAny(text, ['policia', 'policía'])) return ReportType.police;
-    if (_containsAny(text, ['cerrada', 'cerrado'])) return ReportType.closedRoad;
-    if (_containsAny(text, ['averiado', 'varado'])) {
+    if (text.contains('trafico') || text.contains('congestion')) {
+      return ReportType.traffic;
+    }
+    if (text.contains('accidente') || text.contains('choque')) {
+      return ReportType.accident;
+    }
+    if (text.contains('policia')) return ReportType.police;
+    if (text.contains('cerrada') || text.contains('cerrado') || text.contains('bloqueada')) {
+      return ReportType.closedRoad;
+    }
+    if (text.contains('averiado') || text.contains('varado') || text.contains('malogrado')) {
       return ReportType.vehicleBreakdown;
     }
-    if (text.contains('animal')) return ReportType.animalOnRoad;
-    if (text.contains('objeto')) return ReportType.objectOnRoad;
+    if (text.contains('animal') || text.contains('perro')) {
+      return ReportType.animalOnRoad;
+    }
+    if (text.contains('objeto') || text.contains('obstaculo')) {
+      return ReportType.objectOnRoad;
+    }
     return null;
   }
 
+  /// Responde en voz lo que entendió, para no tener que mirar la pantalla
+  /// mientras se maneja — igual que confirmaría un asistente de voz.
   void _handleVoiceCommand(String text) {
-    final normalized = text.toLowerCase();
+    final normalized = _normalize(text);
     if (normalized.isEmpty) return;
 
-    if (_containsAny(normalized, [
-      'cancela',
-      'cancelar',
-      'termina',
-      'terminar',
-      'detener',
-      'salir',
-    ])) {
+    if (_containsAny(normalized, _cancelKeywords)) {
+      _tts.speak('Cancelando la navegación.');
       widget.onEnd();
       return;
     }
 
     final reportType = _matchReportType(normalized);
     if (reportType != null) {
+      _tts.speak('Reportando ${reportType.label.toLowerCase()}. Gracias por avisar.');
       widget.onReportRequested(reportType);
       return;
     }
 
+    _tts.speak(
+      'No entendí. Puedes decir, por ejemplo, cancela ruta, o reporta un hueco.',
+    );
     if (mounted) {
       ScaffoldMessenger.of(
         context,
