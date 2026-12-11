@@ -119,7 +119,7 @@ usar. Esto hay que crearlo una sola vez:
 
    create table public.reports (
      id uuid primary key default gen_random_uuid(),
-     type text not null check (type in ('traffic','accident','police','pothole','closed_road')),
+     type text not null check (type in ('traffic','accident','police','pothole','closed_road','vehicle_breakdown','animal_on_road','object_on_road')),
      lat double precision not null,
      lon double precision not null,
      confirmations int not null default 0,
@@ -331,13 +331,14 @@ no guarda nada (no se pierde información, solo falta conectarlo).
     Expresa).*
 - [~] **Fase 3** — Reportes de la comunidad + alertas de lugares cerrados.
   - [~] **3a** — Botón de reportar (ícono de alerta, estilo Waze) abre una
-    hoja para elegir Tráfico / Accidente / Policía / Hueco, y lo manda con
-    tu posición GPS actual al backend. *Construido y compilando bien, pero
-    por ahora no guarda nada de verdad*: falta crear el proyecto gratis de
-    Supabase (ver sección nueva "Backend de reportes (Supabase)" más abajo)
-    y pasarme la URL y la llave para conectarlo. Sin eso, el botón funciona
-    pero no pasa nada (no se pierde ningún reporte, simplemente no hay
-    dónde guardarlo todavía).
+    hoja para elegir Tráfico / Accidente / Policía / Hueco / Vía cerrada /
+    Vehículo averiado / Animal en la vía / Objeto en la pista, y lo manda
+    con tu posición GPS actual al backend. *Construido y compilando bien,
+    pero por ahora no guarda nada de verdad*: falta crear el proyecto
+    gratis de Supabase (ver sección nueva "Backend de reportes (Supabase)"
+    más abajo) y pasarme la URL y la llave para conectarlo. Sin eso, el
+    botón funciona pero no pasa nada (no se pierde ningún reporte,
+    simplemente no hay dónde guardarlo todavía).
   - [~] **3b** — Los reportes de otros aparecen como puntos de color en el
     mapa (naranja tráfico, rojo accidente, azul policía, marrón hueco), se
     actualizan solos cada 45 s, y al tocar uno sale un botón **"Sigue

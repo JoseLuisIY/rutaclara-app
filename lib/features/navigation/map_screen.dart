@@ -484,6 +484,9 @@ class _NavigationMapState extends State<_NavigationMap> {
     ReportType.police => Icons.local_police_rounded,
     ReportType.pothole => Icons.report_problem_rounded,
     ReportType.closedRoad => Icons.block_rounded,
+    ReportType.vehicleBreakdown => Icons.car_repair_rounded,
+    ReportType.animalOnRoad => Icons.pets_rounded,
+    ReportType.objectOnRoad => Icons.warning_amber_rounded,
   };
 
   Future<void> _saveFavorite(_FavoriteKey key, PlaceSuggestion place) async {
@@ -740,6 +743,9 @@ class _NavigationMapState extends State<_NavigationMap> {
     ReportType.police => '#1A73E8',
     ReportType.pothole => '#6D4C41',
     ReportType.closedRoad => '#B71C1C',
+    ReportType.vehicleBreakdown => '#F9A825',
+    ReportType.animalOnRoad => '#558B2F',
+    ReportType.objectOnRoad => '#616161',
   };
 
   /// Dibuja todas las rutas calculadas: la elegida resaltada en azul y
