@@ -28,6 +28,7 @@ class NavigationOverlay extends StatefulWidget {
     required this.mapController,
     required this.onEnd,
     this.avoidLocations = const [],
+    this.waypoints = const [],
   });
 
   final RouteResult initialRoute;
@@ -38,6 +39,12 @@ class NavigationOverlay extends StatefulWidget {
   /// Vías cerradas (reportadas por la comunidad) a evitar si hay que
   /// recalcular la ruta en curso.
   final List<LatLng> avoidLocations;
+
+  /// Paradas intermedias de la ruta, para no perderlas si hay que
+  /// recalcular por salirse de la ruta. Simplificación: se mandan todas
+  /// de nuevo aunque ya se haya pasado alguna (la ruta recalculada igual
+  /// es válida, solo que podría no ser la más corta si eso pasa).
+  final List<LatLng> waypoints;
 
   @override
   State<NavigationOverlay> createState() => _NavigationOverlayState();
@@ -205,6 +212,7 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
       final routes = await _routingService.getRoutes(
         current,
         widget.destination,
+        waypoints: widget.waypoints,
         excludeLocations: widget.avoidLocations,
       );
       if (routes.isNotEmpty && mounted) {

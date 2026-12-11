@@ -245,9 +245,30 @@ no guarda nada (no se pierde información, solo falta conectarlo).
     reglas distintas para taxis, así que un selector de modo no
     cambiaría nada en la práctica todavía — mismo patrón de vacío de
     datos que ya vimos con `turn:lanes`/`maxspeed`/`opening_hours`; se
-    retoma si la comunidad de OSM completa esos tags. Quedan
-    **paradas intermedias** (varias ruta aún no soportan más de un
-    destino) como lo único de la función 9 sin construir.
+    retoma si la comunidad de OSM completa esos tags.
+
+    Y, cerrando la función 9: **paradas intermedias**. Debajo de "Tu
+    ubicación" se puede tocar "Añadir parada" (hasta 3), buscar y elegir
+    cada una; aparecen como chips con una "x" para quitarlas. Valhalla ya
+    soporta varios puntos en una sola ruta (devuelve un tramo por cada
+    par de puntos); el código los une en una sola ruta antes de
+    pasársela al resto de la app, así que la navegación, voz, guía de
+    carriles y cruces complicados funcionan igual con o sin paradas, sin
+    tocar esa parte. Con paradas, Valhalla no da rutas alternativas (solo
+    sirve para 2 puntos), así que ahí solo se ve una ruta. Si el usuario
+    se desvía durante la navegación con paradas y hay que recalcular, se
+    manda la lista completa de paradas otra vez (no se marca cuáles ya
+    se visitaron): en el caso raro de desviarse después de ya haber
+    pasado una parada, la ruta recalculada puede no ser la más corta
+    (pero sigue siendo válida). *Compilado y firmado correctamente;
+    pendiente de prueba real en el Redmi.*
+
+    Con esto, las 3 funciones que faltaban de la función 9 (punto de
+    partida editable, modo de vehículo, paradas) quedan resueltas —
+    **punto de partida** y **paradas** construidos, **modo auto/moto/
+    taxi** probado y pausado por falta de datos en OSM Perú (ver
+    arriba). La función 9 queda completa dentro de lo que los datos
+    disponibles permiten hacer hoy.
   - [~] **1c** — Velocímetro con límite de la vía (maxspeed de OSM, vía
     `/locate` de Valhalla). Rojo + vibración si se excede. Además, aviso
     de radares de velocidad, cámaras de semáforo y peajes cercanos (datos

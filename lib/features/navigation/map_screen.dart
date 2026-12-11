@@ -161,6 +161,12 @@ class _NavigationMapState extends State<_NavigationMap> {
   PlaceSuggestion? _originOverride;
   bool _pickingOrigin = false;
 
+  /// Paradas intermedias de la ruta en curso, en el orden en que se
+  /// visitan (función 9 del producto).
+  static const _maxStops = 3;
+  List<PlaceSuggestion> _stops = const [];
+  bool _pickingStop = false;
+
   @override
   void initState() {
     super.initState();
@@ -264,6 +270,15 @@ class _NavigationMapState extends State<_NavigationMap> {
       });
       return;
     }
+    if (_pickingStop) {
+      _searchController.clear();
+      _searchFocusNode.unfocus();
+      setState(() {
+        _pickingStop = false;
+        _stops = [..._stops, suggestion];
+      });
+      return;
+    }
     await _startRouteTo(suggestion);
   }
 
@@ -288,6 +303,28 @@ class _NavigationMapState extends State<_NavigationMap> {
     setState(() {
       _originOverride = null;
       _pickingOrigin = false;
+    });
+  }
+
+  /// Toca "Añadir parada": abre la búsqueda para elegir una parada
+  /// intermedia (o cancela si ya se estaba eligiendo una).
+  void _toggleStopPicking() {
+    if (_pickingStop) {
+      setState(() => _pickingStop = false);
+      return;
+    }
+    _searchController.clear();
+    setState(() {
+      _suggestions = const [];
+      _pickingStop = true;
+    });
+    _searchFocusNode.requestFocus();
+  }
+
+  void _removeStop(int index) {
+    setState(() {
+      final updated = [..._stops]..removeAt(index);
+      _stops = updated;
     });
   }
 
@@ -445,6 +482,7 @@ class _NavigationMapState extends State<_NavigationMap> {
       final routes = await _routingService.getRoutes(
         origin,
         destination.location,
+        waypoints: [for (final stop in _stops) stop.location],
         excludeLocations: _closedRoadLocations(),
       );
       await _drawRoutes(destination.location, routes, 0);
@@ -782,6 +820,8 @@ class _NavigationMapState extends State<_NavigationMap> {
       _navigating = false;
       _errorMessage = null;
       _pickingFavorite = null;
+      _stops = const [];
+      _pickingStop = false;
     });
     _clearSuggestionMarkers();
     _mapController?.clearLines();
@@ -926,6 +966,7 @@ class _NavigationMapState extends State<_NavigationMap> {
             mapController: _mapController!,
             onEnd: _stopNavigation,
             avoidLocations: _closedRoadLocations(),
+            waypoints: [for (final stop in _stops) stop.location],
           )
         else if (_routeOptions.isNotEmpty)
           Positioned(
@@ -941,6 +982,7 @@ class _NavigationMapState extends State<_NavigationMap> {
               destinationName: _searchController.text,
               destination: _destination!,
               previewFromOtherOrigin: _originOverride != null,
+              stopNames: [for (final stop in _stops) stop.name],
             ),
           )
         else
@@ -958,6 +1000,11 @@ class _NavigationMapState extends State<_NavigationMap> {
             pickingOrigin: _pickingOrigin,
             onEditOrigin: _toggleOriginPicking,
             onResetOrigin: _resetOriginToGps,
+            stops: _stops,
+            pickingStop: _pickingStop,
+            canAddStop: _stops.length < _maxStops,
+            onAddStop: _toggleStopPicking,
+            onRemoveStop: _removeStop,
             home: _home,
             work: _work,
             university: _university,
@@ -995,6 +1042,11 @@ class _SearchSheet extends StatelessWidget {
     required this.pickingOrigin,
     required this.onEditOrigin,
     required this.onResetOrigin,
+    required this.stops,
+    required this.pickingStop,
+    required this.canAddStop,
+    required this.onAddStop,
+    required this.onRemoveStop,
   });
 
   final TextEditingController controller;
@@ -1023,6 +1075,14 @@ class _SearchSheet extends StatelessWidget {
   final bool pickingOrigin;
   final VoidCallback onEditOrigin;
   final VoidCallback onResetOrigin;
+
+  /// Paradas intermedias ya elegidas, en el orden en que se visitan
+  /// (función 9).
+  final List<PlaceSuggestion> stops;
+  final bool pickingStop;
+  final bool canAddStop;
+  final VoidCallback onAddStop;
+  final ValueChanged<int> onRemoveStop;
 
   /// Distancia en línea recta hasta [place], formateada como Waze
   /// ("850 m" o "6.4 km"), o null si no hay posición del usuario aún.
@@ -1088,6 +1148,21 @@ class _SearchSheet extends StatelessWidget {
                   originName: originName,
                   onTap: onEditOrigin,
                   onReset: onResetOrigin,
+                ),
+              if (pickingStop)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'Busca y elige una parada',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                )
+              else if (!pickingOrigin)
+                _StopsRow(
+                  stops: stops,
+                  canAddStop: canAddStop,
+                  onAdd: onAddStop,
+                  onRemove: onRemoveStop,
                 ),
               _SearchBar(
                 controller: controller,
@@ -1228,6 +1303,80 @@ class _OriginRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Lista de paradas intermedias (si hay) + botón para añadir una más,
+/// debajo de "Tu ubicación" (función 9: paradas intermedias).
+class _StopsRow extends StatelessWidget {
+  const _StopsRow({
+    required this.stops,
+    required this.canAddStop,
+    required this.onAdd,
+    required this.onRemove,
+  });
+
+  final List<PlaceSuggestion> stops;
+  final bool canAddStop;
+  final VoidCallback onAdd;
+  final ValueChanged<int> onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: .start,
+      children: [
+        if (stops.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (var i = 0; i < stops.length; i++)
+                  Chip(
+                    visualDensity: VisualDensity.compact,
+                    avatar: const Icon(Icons.more_vert_rounded, size: 16),
+                    label: Text(
+                      stops[i].name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onDeleted: () => onRemove(i),
+                  ),
+              ],
+            ),
+          ),
+        if (canAddStop)
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onAdd,
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.add_circle_outline_rounded,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Añadir parada',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -1457,6 +1606,7 @@ class _EtaCard extends StatelessWidget {
     required this.destinationName,
     required this.destination,
     required this.previewFromOtherOrigin,
+    required this.stopNames,
   });
 
   final List<RouteResult> routes;
@@ -1471,6 +1621,9 @@ class _EtaCard extends StatelessWidget {
   /// desde el GPS actual): ahí solo mostramos una vista previa, no se
   /// puede "Iniciar" navegación porque el usuario no está parado ahí.
   final bool previewFromOtherOrigin;
+
+  /// Nombres de las paradas intermedias, en el orden en que se visitan.
+  final List<String> stopNames;
 
   @override
   Widget build(BuildContext context) {
@@ -1503,6 +1656,25 @@ class _EtaCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (stopNames.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final name in stopNames)
+                      Chip(
+                        visualDensity: VisualDensity.compact,
+                        avatar: const Icon(Icons.more_vert_rounded, size: 14),
+                        label: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
               if (routes.length > 1) ...[
                 _RouteOptionsRow(
                   routes: routes,

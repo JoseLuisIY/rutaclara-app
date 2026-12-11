@@ -21,20 +21,25 @@ class RoutingService {
   /// rápida), y devuelve la lista ordenada de más rápida a más lenta.
   /// [excludeLocations] son puntos a evitar (vías cerradas reportadas por
   /// la comunidad): Valhalla los ubica en la vía más cercana y la excluye
-  /// del cálculo.
+  /// del cálculo. [waypoints] son paradas intermedias, en el orden en que
+  /// se visitan: Valhalla no da rutas alternativas cuando hay paradas (solo
+  /// sirven para una ruta de 2 puntos), así que con paradas siempre se
+  /// devuelve una sola ruta.
   Future<List<RouteResult>> getRoutes(
     LatLng origin,
     LatLng destination, {
+    List<LatLng> waypoints = const [],
     List<LatLng> excludeLocations = const [],
   }) async {
     final body = jsonEncode({
       'locations': [
         {'lat': origin.latitude, 'lon': origin.longitude},
+        for (final stop in waypoints) {'lat': stop.latitude, 'lon': stop.longitude},
         {'lat': destination.latitude, 'lon': destination.longitude},
       ],
       'costing': 'auto',
       'units': 'kilometers',
-      'alternates': 2,
+      if (waypoints.isEmpty) 'alternates': 2,
       'language': 'es-ES',
       'turn_lanes': true,
       if (excludeLocations.isNotEmpty)
@@ -67,34 +72,54 @@ class RoutingService {
     return routes;
   }
 
+  /// Con paradas intermedias, Valhalla devuelve un "leg" (tramo) separado
+  /// por cada par de puntos consecutivos (origen→parada1, parada1→parada2,
+  /// etc.). Aquí se unen todos en una sola lista de puntos y maniobras,
+  /// para que el resto de la app (navegación, guía de carriles) siga
+  /// funcionando igual que con una ruta de un solo tramo.
   RouteResult _toRouteResult(Map<String, dynamic> trip) {
-    final leg = (trip['legs'] as List).first as Map<String, dynamic>;
+    final legs = (trip['legs'] as List).cast<Map<String, dynamic>>();
     final summary = trip['summary'] as Map<String, dynamic>;
 
-    final maneuvers = <ManeuverStep>[
-      for (final m in (leg['maneuvers'] as List? ?? const []))
-        ManeuverStep(
-          instruction: (m as Map<String, dynamic>)['instruction'] as String,
-          beginShapeIndex: m['begin_shape_index'] as int,
-          type: m['type'] as int,
-          streetNames: [
-            for (final name in (m['street_names'] as List? ?? const []))
-              name as String,
-          ],
-          lengthKm: (m['length'] as num? ?? 0).toDouble(),
-          lanes: [
-            for (final l in (m['lanes'] as List? ?? const []))
-              LaneGuide(
-                directions: (l as Map<String, dynamic>)['directions'] as int,
-                valid: l['valid'] as int?,
-                active: l['active'] as int?,
-              ),
-          ],
-        ),
-    ];
+    final points = <LatLng>[];
+    final maneuvers = <ManeuverStep>[];
+
+    for (final leg in legs) {
+      // El primer punto de cada tramo (salvo el primero) repite el
+      // último punto del tramo anterior (el punto de la parada): se
+      // descarta para no duplicarlo, y el índice de sus maniobras se
+      // corrige para apuntar a la lista ya unida.
+      final offset = points.isEmpty ? 0 : points.length - 1;
+      final legPoints = decodePolyline(leg['shape'] as String);
+      points.addAll(points.isEmpty ? legPoints : legPoints.skip(1));
+
+      for (final m in (leg['maneuvers'] as List? ?? const [])) {
+        final maneuver = m as Map<String, dynamic>;
+        maneuvers.add(
+          ManeuverStep(
+            instruction: maneuver['instruction'] as String,
+            beginShapeIndex: (maneuver['begin_shape_index'] as int) + offset,
+            type: maneuver['type'] as int,
+            streetNames: [
+              for (final name in (maneuver['street_names'] as List? ?? const []))
+                name as String,
+            ],
+            lengthKm: (maneuver['length'] as num? ?? 0).toDouble(),
+            lanes: [
+              for (final l in (maneuver['lanes'] as List? ?? const []))
+                LaneGuide(
+                  directions: (l as Map<String, dynamic>)['directions'] as int,
+                  valid: l['valid'] as int?,
+                  active: l['active'] as int?,
+                ),
+            ],
+          ),
+        );
+      }
+    }
 
     return RouteResult(
-      points: decodePolyline(leg['shape'] as String),
+      points: points,
       distanceKm: (summary['length'] as num).toDouble(),
       duration: Duration(seconds: (summary['time'] as num).round()),
       maneuvers: maneuvers,
