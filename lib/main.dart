@@ -27,7 +27,7 @@ class RutaClaraApp extends StatelessWidget {
           themeMode: ThemeMode.system,
           theme: ThemeData(
             colorScheme: .fromSeed(
-              seedColor: const Color(0xFF1A73E8),
+              seedColor: const Color(0xFF1967D2),
               brightness: Brightness.light,
               contrastLevel: contrastLevel,
             ),
@@ -35,7 +35,7 @@ class RutaClaraApp extends StatelessWidget {
           ),
           darkTheme: ThemeData(
             colorScheme: .fromSeed(
-              seedColor: const Color(0xFF1A73E8),
+              seedColor: const Color(0xFF1967D2),
               brightness: Brightness.dark,
               contrastLevel: contrastLevel,
             ),

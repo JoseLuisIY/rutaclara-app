@@ -1093,11 +1093,14 @@ class _NavigationMapState extends State<_NavigationMap> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Material(
-                      color: Colors.white,
+                      color: Theme.of(context).colorScheme.surface,
                       shape: const CircleBorder(),
                       elevation: 2,
                       child: PopupMenuButton<String>(
-                        icon: const Icon(Icons.menu_rounded, color: Colors.black87),
+                        icon: Icon(
+                          Icons.menu_rounded,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
                         onSelected: (value) {
                           switch (value) {
                             case 'offline':
@@ -1347,7 +1350,8 @@ class _SearchSheet extends StatelessWidget {
                   height: 4,
                   margin: const EdgeInsets.only(bottom: 12),
                   decoration: BoxDecoration(
-                    color: Colors.black26,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant
+                        .withValues(alpha: 0.4),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -1471,7 +1475,9 @@ class _SearchSheet extends StatelessWidget {
       distance,
       style: Theme.of(
         context,
-      ).textTheme.bodyMedium?.copyWith(color: Colors.black54),
+      ).textTheme.bodyMedium?.copyWith(
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
     );
   }
 }
@@ -2053,7 +2059,9 @@ class _EtaCard extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: Colors.black54),
+                                  ?.copyWith(
+                                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                  ),
                             ),
                           ),
                       ],
@@ -2069,7 +2077,9 @@ class _EtaCard extends StatelessWidget {
                       Text(
                         'Llega $hh:$mm',
                         style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: Colors.black54),
+                            ?.copyWith(
+                                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                  ),
                       ),
                     ],
                   ),
@@ -2081,10 +2091,10 @@ class _EtaCard extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.info_outline_rounded,
                         size: 16,
-                        color: Colors.black54,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                       const SizedBox(width: 6),
                       Expanded(
@@ -2092,7 +2102,9 @@ class _EtaCard extends StatelessWidget {
                           'Vista previa desde otro punto de partida: '
                           'vuelve a "Tu ubicación" para poder navegar.',
                           style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: Colors.black54),
+                              ?.copyWith(
+                                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                  ),
                         ),
                       ),
                     ],

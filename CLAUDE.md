@@ -306,6 +306,42 @@ solo.
   en el celular y queda activado hasta que se vuelva a tocar.
 - Privacidad: ubicación anonimizada, nunca se vende.
 
+## Marca visual (ícono, pantalla de carga, colores)
+
+**[x] Construido.** Hasta ahora la app se instalaba con el ícono por
+defecto de Flutter (el logo azul de Flutter) y una pantalla de carga en
+blanco — se veía como un proyecto de prueba, no como una app terminada.
+Se reemplazó por una identidad propia, simple y gratis (sin diseñador
+ni herramienta de pago):
+
+- **Ícono de la app**: una flecha de navegación blanca sobre un cuadrado
+  azul con esquinas redondeadas (el mismo azul de la ruta en el mapa),
+  en `assets/icon/`. Es un ícono adaptativo de Android de verdad (fondo
+  y flecha por separado), así que se ve bien recortado en cualquier
+  forma que use el celular (círculo, cuadrado redondeado, gota, etc.),
+  no solo en la forma cuadrada de antes.
+- **Pantalla de carga**: en vez de la pantalla blanca en blanco de
+  Flutter, ahora muestra el mismo azul de marca (y un azul más oscuro en
+  modo noche) con la flecha al centro, mientras la app termina de abrir.
+- **Un solo azul de marca** (`#1967D2`) usado de forma consistente: el
+  ícono, la pantalla de carga, el color base de toda la paleta de la app
+  (`ColorScheme.fromSeed`) y el borde de la línea de ruta en el mapa.
+- De paso, se corrigieron 3 lugares que tenían colores fijos (blanco/gris
+  oscuro) en vez de seguir el tema: el botón de menú (☰) y el texto de
+  distancias/resúmenes se veían mal en modo noche (gris oscuro casi
+  invisible sobre fondo oscuro) — ahora usan los colores del tema, igual
+  en modo claro y oscuro.
+
+Se generan con dos herramientas gratis de línea de comandos
+(`flutter_launcher_icons` y `flutter_native_splash`, ya en
+`pubspec.yaml` como dependencias de desarrollo, no van dentro del APK
+final): si el ícono cambia más adelante, se edita el PNG en
+`assets/icon/` y se corre de nuevo
+`dart run flutter_launcher_icons` y `dart run flutter_native_splash:create`.
+*Compilado y firmado correctamente; pendiente de ver cómo se ve de
+verdad en el Redmi (ícono en el cajón de apps y pantalla de carga al
+abrir).*
+
 ## Orden de fases
 
 - [x] **Fase 0** — Repositorio + proyecto Flutter + workflow de GitHub
