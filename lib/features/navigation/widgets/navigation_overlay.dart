@@ -1,19 +1,28 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
+import 'package:flutter/services.dart' show SystemSound, SystemSoundType;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../models/community_report.dart';
 import '../models/lane_guide.dart';
 import '../models/maneuver_step.dart';
 import '../models/route_result.dart';
+import '../models/trip_summary.dart';
+import '../services/live_trip_service.dart';
 import '../services/route_progress.dart';
 import '../services/routing_service.dart';
 import '../services/speech_service.dart';
 import 'lane_guide_bar.dart';
+
+/// Cada cuánto se sube la posición a Supabase mientras se comparte un
+/// viaje en vivo. Más seguido gastaría más batería y datos sin necesidad;
+/// menos seguido se vería "a saltos" en el link compartido.
+const _liveShareUpdateInterval = Duration(seconds: 15);
 
 /// Distancias (en metros) a las que se avisa por voz la próxima maniobra,
 /// de más lejos a más cerca, como pide la Fase 2 del proyecto.
@@ -29,15 +38,26 @@ class NavigationOverlay extends StatefulWidget {
     required this.destination,
     required this.mapController,
     required this.onEnd,
+    required this.onArrived,
     this.avoidLocations = const [],
     this.waypoints = const [],
     required this.onReportRequested,
+    required this.destinationName,
   });
 
   final RouteResult initialRoute;
   final LatLng destination;
+
+  /// Nombre del destino, para mostrarlo en el link de "Compartir viaje en
+  /// vivo" (el mismo texto que ya se ve en la tarjeta de ruta).
+  final String destinationName;
   final MapLibreMapController mapController;
   final VoidCallback onEnd;
+
+  /// Se llama al llegar de verdad al destino (no al cancelar a mano), con
+  /// el resumen del viaje (distancia, tiempo, velocidad promedio) para
+  /// mostrarlo estilo Waze.
+  final ValueChanged<TripSummary> onArrived;
 
   /// Vías cerradas (reportadas por la comunidad) a evitar si hay que
   /// recalcular la ruta en curso.
@@ -71,6 +91,7 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
   final _routingService = RoutingService();
   final _tts = FlutterTts();
   final _speechService = SpeechService();
+  final _liveTripService = LiveTripService();
   StreamSubscription<Position>? _positionSub;
   bool _listeningCommand = false;
 
@@ -84,6 +105,19 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
   final Set<int> _announcedMilestones = {};
   bool _announcedNow = false;
   bool _complexJunctionAhead = false;
+
+  /// Para el resumen del viaje al llegar (distancia recorrida y tiempo).
+  final DateTime _tripStartedAt = DateTime.now();
+  LatLng? _lastPosition;
+  double _traveledMeters = 0;
+
+  /// Compartir viaje en vivo: si está activo, se sube la posición a
+  /// Supabase cada [_liveShareUpdateInterval] para que el link compartido
+  /// muestre el punto moviéndose.
+  bool _sharingLive = false;
+  bool _publishingLive = false;
+  String? _liveTripId;
+  DateTime? _lastLivePublish;
 
   @override
   void initState() {
@@ -127,6 +161,80 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
     _tts.stop();
     if (_listeningCommand) _speechService.stop();
     super.dispose();
+  }
+
+  /// Toca "Compartir viaje en vivo": la primera vez crea el viaje en
+  /// Supabase y comparte el link por el menú nativo (WhatsApp, etc.); si
+  /// ya se estaba compartiendo, solo lo apaga (deja de subir la posición;
+  /// el link sigue sirviendo hasta que venza solo, unas horas después).
+  Future<void> _toggleLiveShare() async {
+    if (_sharingLive) {
+      setState(() => _sharingLive = false);
+      return;
+    }
+
+    if (!_liveTripService.isConfigured) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Compartir en vivo todavía no está disponible: falta conectar '
+            'Supabase.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _sharingLive = true);
+    final currentPosition = _lastPosition ?? widget.initialRoute.points.first;
+    await _publishLivePosition(position: currentPosition, force: true);
+    final tripId = _liveTripId;
+    if (tripId == null) {
+      if (mounted) setState(() => _sharingLive = false);
+      return;
+    }
+    if (mounted) {
+      await SharePlus.instance.share(
+        ShareParams(
+          text:
+              'Voy en camino a ${widget.destinationName} con RutaClara, '
+              'sigue mi ubicación en vivo: '
+              'https://joseluisiy.github.io/rutaclara-app/live/?id=$tripId',
+        ),
+      );
+    }
+  }
+
+  /// Sube la posición actual a Supabase si se está compartiendo en vivo,
+  /// respetando [_liveShareUpdateInterval] salvo que [force] sea true (al
+  /// activar el compartir, para tener de una un link que ya funcione).
+  Future<void> _publishLivePosition({
+    required LatLng position,
+    bool force = false,
+  }) async {
+    if (!_sharingLive || _publishingLive) return;
+    final last = _lastLivePublish;
+    if (!force &&
+        last != null &&
+        DateTime.now().difference(last) < _liveShareUpdateInterval) {
+      return;
+    }
+    _publishingLive = true;
+    try {
+      final id = await _liveTripService.publishPosition(
+        tripId: _liveTripId,
+        lat: position.latitude,
+        lon: position.longitude,
+        destinationName: widget.destinationName,
+      );
+      _liveTripId = id;
+      _lastLivePublish = DateTime.now();
+    } catch (_) {
+      // Sin conexión momentánea: se reintenta en el próximo ciclo, sin
+      // interrumpir la navegación por esto.
+    } finally {
+      _publishingLive = false;
+    }
   }
 
   /// Toca el micrófono de comandos de voz: empieza (o detiene) a
@@ -249,6 +357,19 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
 
   Future<void> _onPosition(Position position) async {
     final current = LatLng(position.latitude, position.longitude);
+
+    final previous = _lastPosition;
+    if (previous != null) {
+      _traveledMeters += Geolocator.distanceBetween(
+        previous.latitude,
+        previous.longitude,
+        current.latitude,
+        current.longitude,
+      );
+    }
+    _lastPosition = current;
+    unawaited(_publishLivePosition(position: current));
+
     final progress = _tracker.locate(current);
     final maneuvers = _route.maneuvers;
     final complexJunctionAhead = maneuvers.isNotEmpty &&
@@ -268,7 +389,12 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
       widget.destination.longitude,
     );
     if (distanceToDestination < _arrivalThresholdMeters) {
-      widget.onEnd();
+      widget.onArrived(
+        TripSummary(
+          distanceMeters: _traveledMeters,
+          duration: DateTime.now().difference(_tripStartedAt),
+        ),
+      );
       return;
     }
 
@@ -303,6 +429,17 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
     }
   }
 
+  /// Un tono corto (el sonido de "clic" que ya trae el sistema, gratis y
+  /// sin agregar ningún archivo de audio) justo antes de cada aviso
+  /// hablado, para no perderlo si el volumen de voz estaba bajo o había
+  /// radio puesta. Puede no sonar en algunos celulares si el fabricante
+  /// desactivó ese sonido del sistema — es una limitación del propio
+  /// Android, no de la app.
+  void _announce(String text) {
+    SystemSound.play(SystemSoundType.click);
+    _tts.speak(text);
+  }
+
   void _announceIfNeeded(RouteProgress progress) {
     final maneuvers = _route.maneuvers;
     if (maneuvers.isEmpty) return;
@@ -320,7 +457,7 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
     if (distance <= _nowThresholdMeters) {
       if (!_announcedNow) {
         _announcedNow = true;
-        _tts.speak(instruction);
+        _announce(instruction);
       }
       return;
     }
@@ -328,7 +465,7 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
     for (final milestone in _voiceMilestonesMeters) {
       if (distance <= milestone && !_announcedMilestones.contains(milestone)) {
         _announcedMilestones.add(milestone);
-        _tts.speak('En $milestone metros, $instruction');
+        _announce('En $milestone metros, $instruction');
         break;
       }
     }
@@ -465,6 +602,28 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
                       ),
                     ],
                   ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          top: 0,
+          right: 12,
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: FloatingActionButton.small(
+                heroTag: 'live_share',
+                onPressed: _toggleLiveShare,
+                backgroundColor: _sharingLive ? Colors.green : null,
+                tooltip: _sharingLive
+                    ? 'Dejar de compartir viaje en vivo'
+                    : 'Compartir viaje en vivo',
+                child: Icon(
+                  _sharingLive
+                      ? Icons.wifi_tethering_rounded
+                      : Icons.share_location_rounded,
                 ),
               ),
             ),

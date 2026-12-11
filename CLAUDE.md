@@ -88,6 +88,7 @@ Callao → Lima Metropolitana → todo Perú → internacional.
 | Compartir viaje | `share_plus` | Abre el menú nativo de compartir (WhatsApp y otros), sin integrarse a ningún servicio de pago |
 | Voz (guía de carriles/maniobras) | `flutter_tts` | Usa el motor de texto a voz que ya trae el teléfono, sin servidor ni costo |
 | Buscar hablando (micrófono) | `speech_to_text` | Usa el reconocimiento de voz que ya trae el teléfono, sin servidor ni costo |
+| Página de "viaje en vivo" (web, sin la app) | HTML/JS estático + MapLibre GL JS + GitHub Pages | Gratis, sin servidor propio; lee la posición directo de Supabase |
 | CI/CD | GitHub Actions (`build-apk.yml`) | Compila, analiza, testea y publica el APK en cada push |
 
 Firma de los APK: fija y guardada en 4 GitHub Secrets (`ANDROID_KEYSTORE_*`),
@@ -149,6 +150,73 @@ usar. Esto hay que crearlo una sola vez:
    $$;
 
    grant execute on function public.confirm_report(uuid) to anon;
+
+   create table public.live_trips (
+     id uuid primary key default gen_random_uuid(),
+     lat double precision not null,
+     lon double precision not null,
+     destination_name text,
+     updated_at timestamptz not null default now(),
+     expires_at timestamptz not null default (now() + interval '4 hours')
+   );
+
+   alter table public.live_trips enable row level security;
+   -- A propósito, sin ninguna política de lectura/escritura directa:
+   -- nadie puede leer ni escribir esta tabla por la API normal, ni con
+   -- la "anon key" pública (eso evitaría que cualquiera con esa llave
+   -- liste la ubicación en vivo de todas las personas). Solo se puede
+   -- entrar por las dos funciones de abajo, que exigen el id exacto del
+   -- viaje (un código al azar, imposible de adivinar).
+
+   create or replace function public.start_or_update_live_trip(
+     trip_id uuid,
+     trip_lat double precision,
+     trip_lon double precision,
+     trip_destination text
+   )
+   returns uuid
+   language plpgsql
+   security definer
+   as $$
+   declare
+     resolved_id uuid;
+   begin
+     if trip_id is null then
+       resolved_id := gen_random_uuid();
+       insert into public.live_trips (id, lat, lon, destination_name)
+       values (resolved_id, trip_lat, trip_lon, trip_destination);
+     else
+       resolved_id := trip_id;
+       insert into public.live_trips (id, lat, lon, destination_name)
+       values (resolved_id, trip_lat, trip_lon, trip_destination)
+       on conflict (id) do update
+         set lat = trip_lat, lon = trip_lon, destination_name = trip_destination,
+             updated_at = now(), expires_at = now() + interval '4 hours';
+     end if;
+     return resolved_id;
+   end;
+   $$;
+
+   grant execute on function public.start_or_update_live_trip(
+     uuid, double precision, double precision, text
+   ) to anon;
+
+   create or replace function public.get_live_trip(trip_id uuid)
+   returns table (
+     lat double precision,
+     lon double precision,
+     destination_name text,
+     updated_at timestamptz
+   )
+   language sql
+   security definer
+   as $$
+     select lat, lon, destination_name, updated_at
+     from public.live_trips
+     where id = trip_id and expires_at > now();
+   $$;
+
+   grant execute on function public.get_live_trip(uuid) to anon;
    ```
 
 4. Ve a **Settings → API**. Copia dos cosas: **Project URL** (algo como
@@ -157,10 +225,31 @@ usar. Esto hay que crearlo una sola vez:
    dentro de apps de celular, la seguridad real la dan las reglas que
    acabamos de crear — así que se puede pasar por chat sin problema.
 5. Pásame esos dos datos y yo los conecto en el código
-   (`lib/features/navigation/services/supabase_config.dart`).
+   (`lib/features/navigation/services/supabase_config.dart`) y en la
+   página de "viaje en vivo" (`docs/live/index.html`, ver más abajo).
 
 Mientras esto no esté hecho, el botón de reportar funciona en la app pero
-no guarda nada (no se pierde información, solo falta conectarlo).
+no guarda nada (no se pierde información, solo falta conectarlo); lo
+mismo pasa con "Compartir viaje en vivo" (Fase 4, más abajo).
+
+### Página "viaje en vivo" — pendiente de activar GitHub Pages
+
+"Compartir viaje en vivo" manda un link que cualquiera puede abrir en su
+navegador (sin instalar la app) para ver el punto moverse en un mapa. Esa
+página ya está lista en el repo (`docs/live/index.html`), pero para que
+el link funcione hace falta prender **GitHub Pages** una sola vez (gratis,
+sin tarjeta): yo no puedo activarlo por ti porque el proxy que uso para
+GitHub no deja tocar los ajustes del repositorio (como pasa también con
+los Secrets). Son 3 clics:
+
+1. En el repo, **Settings → Pages**.
+2. En "Build and deployment", en "Source" elige **Deploy from a branch**.
+3. En "Branch" elige **main** y la carpeta **/docs**, y le das **Save**.
+
+GitHub tarda 1-2 minutos en publicarla. Después de eso (y de conectar
+Supabase), el link que comparte la app
+(`https://joseluisiy.github.io/rutaclara-app/live/?id=...`) ya funciona
+solo.
 
 ## Las 9 funciones del producto (se construyen por fases, no todas juntas)
 
@@ -308,6 +397,22 @@ no guarda nada (no se pierde información, solo falta conectarlo).
     todos los lugares con esa etiqueta de OpenStreetMap cerca del
     usuario, ordenados por distancia. *Compilado y firmado
     correctamente; pendiente de prueba real en el Redmi.*
+
+    Además: **la línea de la ruta se ve más parecida a Waze**. Antes era
+    una sola línea azul delgada; ahora tiene un borde azul oscuro debajo
+    y encima un azul más vivo (el mismo truco visual de Waze/Google Maps
+    para que la ruta se note bien incluso sobre avenidas anchas dibujadas
+    gruesas en el mapa). Y, donde haya un **reporte de "tráfico" de la
+    comunidad vigente cerca de la ruta**, ese tramo se pinta en rojo
+    encima del azul — el reemplazo gratis del "tráfico en vivo" real de
+    Waze: Waze sabe dónde hay congestión porque mira la velocidad de
+    millones de celulares a la vez; nosotros no tenemos ese dato, así que
+    usamos los reportes propios de la app (el mismo "Tráfico" de la
+    Fase 3a) en vez de inventar un dato que no existe. Por eso, *mientras
+    no esté conectado Supabase (ver Fase 3), nunca se va a ver nada en
+    rojo* — no es un error, es la misma dependencia de siempre.
+    *Compilado y firmado correctamente; pendiente de prueba real en el
+    Redmi, con reportes de tráfico ya guardándose de verdad.*
   - [~] **1c** — Velocímetro con límite de la vía (maxspeed de OSM, vía
     `/locate` de Valhalla). Rojo + vibración si se excede. Además, aviso
     de radares de velocidad, cámaras de semáforo y peajes cercanos (datos
@@ -334,8 +439,13 @@ no guarda nada (no se pierde información, solo falta conectarlo).
     (requiere moverse en auto o moto).*
   - [x] **2b** — Avisos por voz de cada maniobra, a 800 m, 400 m y 150 m
     (voz nativa del teléfono vía `flutter_tts`, sin servidor ni costo) y un
-    último aviso justo antes de girar. *Compilado y firmado
-    correctamente; pendiente de prueba real en el Redmi.*
+    último aviso justo antes de girar. Antes de cada aviso hablado suena
+    un "clic" corto (el sonido de sistema que ya trae el celular, sin
+    agregar ningún archivo de audio), para no perderlo si el volumen de
+    voz estaba bajo o había radio puesta; puede no sonar en algunos
+    celulares si el fabricante desactivó ese sonido del sistema (eso ya
+    no depende del código). *Compilado y firmado correctamente; pendiente
+    de prueba real en el Redmi.*
   - [x] **2c** — Guía de carriles en pantalla: debajo del aviso de la
     próxima maniobra aparecen los carriles de la vía (tag `turn:lanes` de
     OSM, vía `turn_lanes: true` de Valhalla), resaltando cuál conviene
@@ -448,6 +558,33 @@ no guarda nada (no se pierde información, solo falta conectarlo).
     verse peor sin realmente mejorar nada — antes de tocar eso hace falta
     medir fps/batería de verdad en el Redmi para saber si el mapa es
     realmente el cuello de botella o si ya alcanzó con estos dos pasos.
+  - [~] **4d** — Dos funciones más, estilo Waze Premium:
+    - **Resumen al llegar**: al llegar de verdad al destino (no al
+      cancelar a mano con "Terminar" o por voz) aparece una hoja con
+      "¡Llegaste!", la distancia recorrida, el tiempo que tomó y la
+      velocidad promedio del viaje. *Compilado y firmado correctamente;
+      pendiente de prueba real en el Redmi (llegar de verdad a un
+      destino navegando).*
+    - **Compartir viaje en vivo**: nuevo ícono (arriba a la derecha,
+      durante la navegación) que, a diferencia del botón "Compartir" de
+      la 4a (manda un mensaje fijo con la hora estimada), manda un link
+      que **se actualiza solo** mientras se viaja — quien lo abre ve tu
+      punto moviéndose en un mapa en su navegador, sin instalar la app,
+      como el "viaje en vivo" de Waze. La app sube tu posición a
+      Supabase cada 15 segundos (nada más seguido, para no gastar batería
+      ni datos de más) mientras el ícono esté activado; al tocarlo de
+      nuevo, deja de subirla (el link sigue funcionando hasta que vence
+      solo, 4 horas después). La página que ve quien recibe el link ya
+      está lista en el repo (`docs/live/index.html`) pero depende de
+      **dos cosas pendientes, las dos de una sola vez y gratis**: crear
+      el proyecto de Supabase (igual que 3a/3b/3c, con una tabla nueva
+      `live_trips` pensada para que nadie más que quien tiene el link
+      pueda ver esa ubicación — ver sección de Supabase arriba) y
+      **activar GitHub Pages** (ver la sección nueva justo debajo de la
+      de Supabase). Mientras falte cualquiera de las dos, el botón avisa
+      que no está disponible en vez de fallar en silencio. *Compilado y
+      firmado correctamente; sin poder probarse de punta a punta todavía
+      porque depende de esos dos pasos pendientes del usuario.*
 - [ ] **Fase 5** — Pruebas en pistas reales del Callao y Lima, publicación
   en Google Play.
 
@@ -455,13 +592,16 @@ no guarda nada (no se pierde información, solo falta conectarlo).
 
 **Fase 1 completa y Fase 2 completa (a, b, c, d), construidas y
 compilando bien en CI.** Fase 3 (reportes) y Fase 4 (offline, rendimiento,
-compartir) también construidas, pero 3a/3b/3c necesitan que el usuario
-cree el proyecto gratis de Supabase (ver sección de arriba) para empezar
-a guardar los reportes de verdad. Varias cosas están pendientes de
-probarse en movimiento real (auto/moto) en el Redmi: velocímetro y
-radares/peajes (1c), navegación en curso con voz, carriles y cruces
-complicados (2a/2b/2c/2d), compartir viaje y mapas offline (4a/4b).
-Queda por hacer: terminar Supabase (3a/3b/3c), medir rendimiento real
+compartir, resumen al llegar, viaje en vivo) también construidas, pero
+3a/3b/3c y 4d (viaje en vivo) necesitan que el usuario cree el proyecto
+gratis de Supabase (ver sección de arriba) para empezar a guardar datos
+de verdad; 4d además necesita **activar GitHub Pages** una sola vez (ver
+la sección nueva de abajo de Supabase) para que el link que se comparte
+funcione. Varias cosas están pendientes de probarse en movimiento real
+(auto/moto) en el Redmi: velocímetro y radares/peajes (1c), navegación en
+curso con voz, carriles y cruces complicados (2a/2b/2c/2d), compartir
+viaje, mapas offline y resumen al llegar (4a/4b/4d). Queda por hacer:
+terminar Supabase (3a/3b/3c) y GitHub Pages (4d), medir rendimiento real
 antes de aligerar el mapa 3D (resto de 4c), y la Fase 5 (pruebas en
 pistas reales + publicación en Google Play).
 

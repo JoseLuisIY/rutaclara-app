@@ -13,6 +13,7 @@ import 'models/community_report.dart';
 import 'models/place_suggestion.dart';
 import 'models/poi_category.dart';
 import 'models/route_result.dart';
+import 'models/trip_summary.dart';
 import 'services/favorites_service.dart';
 import 'services/geocoding_service.dart';
 import 'services/poi_search_service.dart';
@@ -144,6 +145,10 @@ class _NavigationMapState extends State<_NavigationMap> {
   List<Circle> _reportCircles = const [];
   List<Symbol> _reportMarkerSymbols = const [];
   List<CommunityReport> _reports = const [];
+
+  /// Tramos de la ruta pintados en rojo encima del azul, donde hay un
+  /// reporte de "tráfico" de la comunidad cerca (ver [_trafficSegmentsFor]).
+  List<Line> _trafficOverlayLines = const [];
   Timer? _reportsTimer;
   List<RouteResult> _routeOptions = const [];
   int _selectedRouteIndex = 0;
@@ -733,6 +738,9 @@ class _NavigationMapState extends State<_NavigationMap> {
       final reports = await _reportsService.nearby(center);
       if (mounted) setState(() => _reports = reports);
       await _drawReportMarkers(reports);
+      if (_routeOptions.isNotEmpty) {
+        await _drawTrafficOverlay(_routeOptions[_selectedRouteIndex]);
+      }
     } catch (_) {
       // Sin conexión momentánea: se reintenta en el próximo ciclo.
     }
@@ -799,7 +807,9 @@ class _NavigationMapState extends State<_NavigationMap> {
     ReportType.objectOnRoad => '#616161',
   };
 
-  /// Dibuja todas las rutas calculadas: la elegida resaltada en azul y
+  /// Dibuja todas las rutas calculadas: la elegida resaltada en azul
+  /// (estilo Waze: una línea de borde más oscura debajo y una más clara
+  /// encima, para que se vea "gruesa" y combine con avenidas anchas) y
   /// encima de las demás, las otras en gris más fino. Tocar una ruta gris
   /// en el mapa la selecciona (ver [_handleRouteLineTapped]).
   Future<void> _drawRoutes(
@@ -816,6 +826,7 @@ class _NavigationMapState extends State<_NavigationMap> {
     // comunidad; los volvemos a pedir y dibujar después.
     _reportCircles = const [];
     _reportMarkerSymbols = const [];
+    _trafficOverlayLines = const [];
 
     for (var i = 0; i < routes.length; i++) {
       if (i == selectedIndex) continue;
@@ -832,11 +843,22 @@ class _NavigationMapState extends State<_NavigationMap> {
     await controller.addLine(
       LineOptions(
         geometry: routes[selectedIndex].points,
-        lineColor: '#1A73E8',
-        lineWidth: 5,
+        lineColor: '#0D47A1',
+        lineWidth: 8,
+        lineJoin: 'round',
       ),
       {'routeIndex': selectedIndex},
     );
+    await controller.addLine(
+      LineOptions(
+        geometry: routes[selectedIndex].points,
+        lineColor: '#2979FF',
+        lineWidth: 5,
+        lineJoin: 'round',
+      ),
+      {'routeIndex': selectedIndex},
+    );
+    await _drawTrafficOverlay(routes[selectedIndex]);
 
     await controller.addCircle(
       CircleOptions(
@@ -857,6 +879,70 @@ class _NavigationMapState extends State<_NavigationMap> {
       ),
     );
     await _drawReportMarkers(_reports);
+  }
+
+  /// Tramos de [route] que pasan cerca (menos de 200 m) de un reporte de
+  /// "tráfico" de la comunidad vigente, para pintarlos en rojo encima del
+  /// azul — el reemplazo gratis de "tráfico en vivo" de Waze: en vez de
+  /// datos de millones de usuarios (que no tenemos), usa los reportes
+  /// propios de la app.
+  List<List<LatLng>> _trafficSegmentsFor(RouteResult route) {
+    final points = route.points;
+    if (points.isEmpty) return const [];
+
+    final segments = <List<LatLng>>[];
+    for (final report in _reports) {
+      if (report.type != ReportType.traffic) continue;
+
+      var closestIndex = 0;
+      var closestDistance = double.infinity;
+      for (var i = 0; i < points.length; i++) {
+        final distance = Geolocator.distanceBetween(
+          report.location.latitude,
+          report.location.longitude,
+          points[i].latitude,
+          points[i].longitude,
+        );
+        if (distance < closestDistance) {
+          closestDistance = distance;
+          closestIndex = i;
+        }
+      }
+      if (closestDistance > 200) continue;
+
+      final start = (closestIndex - 4).clamp(0, points.length - 1);
+      final end = (closestIndex + 4).clamp(0, points.length - 1);
+      if (end > start) segments.add(points.sublist(start, end + 1));
+    }
+    return segments;
+  }
+
+  Future<void> _drawTrafficOverlay(RouteResult route) async {
+    final controller = _mapController;
+    if (controller == null) return;
+    if (_trafficOverlayLines.isNotEmpty) {
+      try {
+        await controller.removeLines(_trafficOverlayLines);
+      } catch (_) {
+        // Ya pudieron haberse borrado (p. ej. por clearLines() en un
+        // redibujado en curso); no es un error real.
+      }
+    }
+
+    final overlay = <Line>[];
+    for (final segment in _trafficSegmentsFor(route)) {
+      overlay.add(
+        await controller.addLine(
+          LineOptions(
+            geometry: segment,
+            lineColor: '#EA4335',
+            lineWidth: 6,
+            lineJoin: 'round',
+          ),
+        ),
+      );
+    }
+    _trafficOverlayLines = overlay;
   }
 
   void _handleRouteLineTapped(Map<String, dynamic>? data) {
@@ -904,6 +990,19 @@ class _NavigationMapState extends State<_NavigationMap> {
     await _drawRoutes(destination, _routeOptions, _selectedRouteIndex);
   }
 
+  /// Se llama al llegar de verdad al destino (no al cancelar a mano):
+  /// termina la navegación igual que [_stopNavigation] y además muestra
+  /// el resumen del viaje, estilo Waze.
+  Future<void> _onArrived(TripSummary summary) async {
+    await _stopNavigation();
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => _TripSummarySheet(summary: summary),
+    );
+  }
+
   void _clearSearch() {
     _debounce?.cancel();
     _searchController.clear();
@@ -925,6 +1024,7 @@ class _NavigationMapState extends State<_NavigationMap> {
     _mapController?.clearCircles();
     _reportCircles = const [];
     _reportMarkerSymbols = const [];
+    _trafficOverlayLines = const [];
     _drawReportMarkers(_reports);
   }
 
@@ -1072,8 +1172,10 @@ class _NavigationMapState extends State<_NavigationMap> {
             key: ValueKey(_destination),
             initialRoute: _routeOptions[_selectedRouteIndex],
             destination: _destination!,
+            destinationName: _searchController.text,
             mapController: _mapController!,
             onEnd: _stopNavigation,
+            onArrived: _onArrived,
             avoidLocations: _closedRoadLocations(),
             waypoints: [for (final stop in _stops) stop.location],
             onReportRequested: (type) => _createReport(type, context),
@@ -2062,6 +2164,77 @@ class _RouteOptionsRow extends StatelessWidget {
   }
 }
 
+/// Hoja que aparece al llegar de verdad al destino (no al cancelar a
+/// mano), con el resumen del viaje, estilo Waze.
+class _TripSummarySheet extends StatelessWidget {
+  const _TripSummarySheet({required this.summary});
+
+  final TripSummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final minutes = summary.duration.inMinutes;
+    final distanceText = summary.distanceKm < 1
+        ? '${summary.distanceMeters.round()} m'
+        : '${summary.distanceKm.toStringAsFixed(1)} km';
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+        child: Column(
+          mainAxisSize: .min,
+          children: [
+            Icon(
+              Icons.flag_circle_rounded,
+              size: 48,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            const SizedBox(height: 8),
+            Text('¡Llegaste!', style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 20),
+            Row(
+              mainAxisAlignment: .spaceAround,
+              children: [
+                _TripStat(label: 'Distancia', value: distanceText),
+                _TripStat(label: 'Tiempo', value: '$minutes min'),
+                _TripStat(
+                  label: 'Vel. promedio',
+                  value: '${summary.averageSpeedKmh.round()} km/h',
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cerrar'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TripStat extends StatelessWidget {
+  const _TripStat({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(
+          value,
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        Text(label, style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
+  }
+}
 
 class _PermissionMessage extends StatelessWidget {
   const _PermissionMessage({
