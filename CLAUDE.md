@@ -293,8 +293,16 @@ solo.
   celular, sin nada que programar aparte). Modo noche automático: la app
   ya sigue el tema oscuro del sistema (`ThemeMode.system`), y ahora
   también el mapa en sí cambia a un estilo oscuro (no solo los botones y
-  tarjetas) usando el estilo "dark" gratis de OpenFreeMap — se elige
-  según el tema del celular al abrir la app o reabrir el mapa; si el
+  tarjetas). **Corregido**: la primera versión usaba el estilo "dark" de
+  OpenFreeMap tal cual, y se probó en el Redmi que se veía casi todo
+  negro — calles, edificios y nombres de calle en gris casi invisible
+  sobre fondo casi negro (ese estilo está pensado como mapa decorativo,
+  no para manejar de noche). Se reemplazó por una copia local
+  retocada (`assets/map_styles/dark.json`, mismos tiles/letras gratis de
+  OpenFreeMap, solo con más contraste: vías principales en ámbar/dorado
+  como el modo noche de Google Maps, edificios en gris claro, nombres de
+  calle y de lugar legibles) — ver `map_style.dart` para el detalle. Se
+  elige según el tema del celular al abrir la app o reabrir el mapa; si el
   cambio automático de modo oscuro de Android se dispara mientras la app
   ya está abierta, el mapa (no así el resto de la pantalla) recién se
   pone oscuro la próxima vez que se reabra la app o se recalcule una
