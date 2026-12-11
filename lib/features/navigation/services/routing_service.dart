@@ -76,6 +76,7 @@ class RoutingService {
         ManeuverStep(
           instruction: (m as Map<String, dynamic>)['instruction'] as String,
           beginShapeIndex: m['begin_shape_index'] as int,
+          type: m['type'] as int,
           lanes: [
             for (final l in (m['lanes'] as List? ?? const []))
               LaneGuide(

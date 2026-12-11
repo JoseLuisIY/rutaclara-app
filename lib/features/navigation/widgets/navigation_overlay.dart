@@ -7,6 +7,7 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/lane_guide.dart';
+import '../models/maneuver_step.dart';
 import '../models/route_result.dart';
 import '../services/route_progress.dart';
 import '../services/routing_service.dart';
@@ -48,6 +49,11 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
   static const _arrivalThresholdMeters = 30.0;
   static const _nowThresholdMeters = 50.0;
 
+  /// A esta distancia de un cruce complicado (óvalo, rampa, intercambio
+  /// vial) la cámara se acerca y se inclina más, para que se vea mejor
+  /// antes de llegar.
+  static const _complexJunctionZoomInMeters = 180.0;
+
   final _routingService = RoutingService();
   final _tts = FlutterTts();
   StreamSubscription<Position>? _positionSub;
@@ -61,6 +67,7 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
   int? _announcedManeuverIndex;
   final Set<int> _announcedMilestones = {};
   bool _announcedNow = false;
+  bool _complexJunctionAhead = false;
 
   @override
   void initState() {
@@ -108,7 +115,16 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
   Future<void> _onPosition(Position position) async {
     final current = LatLng(position.latitude, position.longitude);
     final progress = _tracker.locate(current);
-    if (mounted) setState(() => _progress = progress);
+    final maneuvers = _route.maneuvers;
+    final complexJunctionAhead = maneuvers.isNotEmpty &&
+        maneuvers[progress.currentManeuverIndex].isComplexJunction &&
+        progress.distanceToManeuverMeters <= _complexJunctionZoomInMeters;
+    if (mounted) {
+      setState(() {
+        _progress = progress;
+        _complexJunctionAhead = complexJunctionAhead;
+      });
+    }
 
     final distanceToDestination = Geolocator.distanceBetween(
       current.latitude,
@@ -130,7 +146,12 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
         : progress.bearingToNextPoint;
     await widget.mapController.animateCamera(
       CameraUpdate.newCameraPosition(
-        CameraPosition(target: current, zoom: 18, tilt: 55, bearing: bearing),
+        CameraPosition(
+          target: current,
+          zoom: complexJunctionAhead ? 19.3 : 18,
+          tilt: complexJunctionAhead ? 68 : 55,
+          bearing: bearing,
+        ),
       ),
     );
   }
@@ -288,6 +309,24 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
                     if (lanes.isNotEmpty) ...[
                       const SizedBox(height: 10),
                       LaneGuideBar(lanes: lanes),
+                    ],
+                    if (_complexJunctionAhead) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.roundabout_left_rounded,
+                            color: Colors.white,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 6),
+                          const Text(
+                            'Cruce complicado: vista acercada',
+                            style: TextStyle(color: Colors.white, fontSize: 12),
+                          ),
+                        ],
+                      ),
                     ],
                   ],
                 ),

@@ -252,8 +252,19 @@ no guarda nada (no se pierde información, solo falta conectarlo).
     dato en OpenStreetMap (verificado con una ruta real en Lima: 2 de 13
     maniobras lo tenían). *Compilado y firmado correctamente; pendiente
     de prueba real en el Redmi, en una vía que sí tenga el dato.*
-  - [ ] **2d** — Vista ampliada 3D de cruces complicados (óvalos,
-    intercambios viales).
+  - [x] **2d** — Vista ampliada 3D de cruces complicados (óvalos,
+    intercambios viales): Valhalla marca cada maniobra con un tipo
+    (`type`); cuando la próxima es una rampa, "mantente a la
+    derecha/izquierda", fusión de carril, o entrada/salida de rotonda u
+    óvalo, y falta menos de 180 m, la cámara se acerca más (zoom 19.3) y
+    se inclina más (tilt 68° en vez de 55°) para ver mejor el cruce, con
+    un aviso chico ("Cruce complicado: vista acercada") debajo de la
+    maniobra. Al pasar el cruce, la cámara vuelve sola a la vista normal.
+    No agrega ninguna llamada de red nueva: usa el mismo dato de Valhalla
+    que ya se pedía para el texto de la maniobra. *Compilado y firmado
+    correctamente; pendiente de prueba real en el Redmi, en una zona con
+    óvalo o intercambio vial (ej. óvalos de Lima, intercambios de la Vía
+    Expresa).*
 - [~] **Fase 3** — Reportes de la comunidad + alertas de lugares cerrados.
   - [~] **3a** — Botón de reportar (ícono de alerta, estilo Waze) abre una
     hoja para elegir Tráfico / Accidente / Policía / Hueco, y lo manda con
@@ -323,13 +334,17 @@ no guarda nada (no se pierde información, solo falta conectarlo).
 
 ## Dónde estamos ahora
 
-**Fase 1 (a, b, c, d) y Fase 2 (a, b, c) construidas y compilando bien en
-CI.** Entrando a la **Fase 3** con el botón de reportar ya construido
-(3a), pero necesita que el usuario cree el proyecto gratis de Supabase
-(ver sección de arriba) para empezar a guardar los reportes de verdad.
-Varias cosas están pendientes de probarse en movimiento real (auto/moto)
-en el Redmi: velocímetro y radares/peajes (1c), navegación en curso con
-voz y carriles (2a/2b/2c).
+**Fase 1 completa y Fase 2 completa (a, b, c, d), construidas y
+compilando bien en CI.** Fase 3 (reportes) y Fase 4 (offline, rendimiento,
+compartir) también construidas, pero 3a/3b/3c necesitan que el usuario
+cree el proyecto gratis de Supabase (ver sección de arriba) para empezar
+a guardar los reportes de verdad. Varias cosas están pendientes de
+probarse en movimiento real (auto/moto) en el Redmi: velocímetro y
+radares/peajes (1c), navegación en curso con voz, carriles y cruces
+complicados (2a/2b/2c/2d), compartir viaje y mapas offline (4a/4b).
+Queda por hacer: terminar Supabase (3a/3b/3c), medir rendimiento real
+antes de aligerar el mapa 3D (resto de 4c), y la Fase 5 (pruebas en
+pistas reales + publicación en Google Play).
 
 ## Cómo descargar el APK
 
