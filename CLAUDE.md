@@ -87,6 +87,7 @@ Callao → Lima Metropolitana → todo Perú → internacional.
 | Permiso de notificaciones (Android 13+) | `permission_handler` | Para que se vea la notificación fija del servicio en primer plano durante la navegación |
 | Compartir viaje | `share_plus` | Abre el menú nativo de compartir (WhatsApp y otros), sin integrarse a ningún servicio de pago |
 | Voz (guía de carriles/maniobras) | `flutter_tts` | Usa el motor de texto a voz que ya trae el teléfono, sin servidor ni costo |
+| Buscar hablando (micrófono) | `speech_to_text` | Usa el reconocimiento de voz que ya trae el teléfono, sin servidor ni costo |
 | CI/CD | GitHub Actions (`build-apk.yml`) | Compila, analiza, testea y publica el APK en cada push |
 
 Firma de los APK: fija y guardada en 4 GitHub Secrets (`ANDROID_KEYSTORE_*`),
@@ -269,6 +270,17 @@ no guarda nada (no se pierde información, solo falta conectarlo).
     taxi** probado y pausado por falta de datos en OSM Perú (ver
     arriba). La función 9 queda completa dentro de lo que los datos
     disponibles permiten hacer hoy.
+
+    Además: **buscar hablando** (micrófono). Al lado del buscador hay un
+    ícono de micrófono; al tocarlo, se puede decir el destino en vez de
+    escribirlo, y el texto reconocido se busca solo (igual que si se
+    hubiera escrito a mano). Usa el reconocimiento de voz que ya trae el
+    celular (`speech_to_text`, mismo tipo de motor del sistema que usa
+    `flutter_tts` para hablar, sin servidor ni costo). Busca algún
+    idioma español instalado en el celular (es_PE, es_ES, etc.); si no
+    encuentra ninguno, usa el idioma por defecto del teléfono. Pide
+    permiso de micrófono la primera vez. *Compilado y firmado
+    correctamente; pendiente de prueba real en el Redmi.*
   - [~] **1c** — Velocímetro con límite de la vía (maxspeed de OSM, vía
     `/locate` de Valhalla). Rojo + vibración si se excede. Además, aviso
     de radares de velocidad, cámaras de semáforo y peajes cercanos (datos

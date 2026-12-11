@@ -16,6 +16,7 @@ import 'services/favorites_service.dart';
 import 'services/geocoding_service.dart';
 import 'services/reports_service.dart';
 import 'services/routing_service.dart';
+import 'services/speech_service.dart';
 import 'widgets/camera_alert_banner.dart';
 import 'widgets/navigation_overlay.dart';
 import 'widgets/offline_maps_sheet.dart';
@@ -127,6 +128,7 @@ class _NavigationMapState extends State<_NavigationMap> {
   final _routingService = RoutingService();
   final _favoritesService = FavoritesService();
   final _reportsService = ReportsService();
+  final _speechService = SpeechService();
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
 
@@ -167,6 +169,10 @@ class _NavigationMapState extends State<_NavigationMap> {
   List<PlaceSuggestion> _stops = const [];
   bool _pickingStop = false;
 
+  /// Si se está escuchando para buscar destino hablando en vez de
+  /// escribir.
+  bool _listening = false;
+
   @override
   void initState() {
     super.initState();
@@ -199,6 +205,7 @@ class _NavigationMapState extends State<_NavigationMap> {
   void dispose() {
     _debounce?.cancel();
     _reportsTimer?.cancel();
+    if (_listening) _speechService.stop();
     _searchController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
@@ -250,6 +257,39 @@ class _NavigationMapState extends State<_NavigationMap> {
         if (mounted) setState(() => _searching = false);
       }
     });
+  }
+
+  /// Toca el ícono de micrófono del buscador: empieza (o detiene) a
+  /// escuchar para buscar destino hablando en vez de escribir.
+  Future<void> _toggleVoiceSearch() async {
+    if (_listening) {
+      await _speechService.stop();
+      if (mounted) setState(() => _listening = false);
+      return;
+    }
+
+    final available = await _speechService.initialize();
+    if (!available) {
+      if (mounted) {
+        setState(
+          () => _errorMessage =
+              'No se pudo activar el micrófono. Revisa el permiso de '
+              'micrófono en Ajustes > Apps > RutaClara.',
+        );
+      }
+      return;
+    }
+
+    if (mounted) setState(() => _listening = true);
+    await _speechService.listen(
+      onResult: (text) {
+        _searchController.text = text;
+        _onQueryChanged(text);
+      },
+      onDone: () {
+        if (mounted) setState(() => _listening = false);
+      },
+    );
   }
 
   /// Se llama al tocar una sugerencia de la búsqueda o un pin en el mapa.
@@ -992,6 +1032,8 @@ class _NavigationMapState extends State<_NavigationMap> {
             onChanged: _onQueryChanged,
             onClear: _clearSearch,
             searching: _searching,
+            listening: _listening,
+            onToggleVoice: _toggleVoiceSearch,
             suggestions: _suggestions,
             searchFailed: _searchFailed,
             noResults: _noResults,
@@ -1027,6 +1069,8 @@ class _SearchSheet extends StatelessWidget {
     required this.onChanged,
     required this.onClear,
     required this.searching,
+    required this.listening,
+    required this.onToggleVoice,
     required this.suggestions,
     required this.searchFailed,
     required this.noResults,
@@ -1054,6 +1098,10 @@ class _SearchSheet extends StatelessWidget {
   final ValueChanged<String> onChanged;
   final VoidCallback onClear;
   final bool searching;
+
+  /// Si se está escuchando para buscar hablando (micrófono activo).
+  final bool listening;
+  final VoidCallback onToggleVoice;
   final List<PlaceSuggestion> suggestions;
   final bool searchFailed;
   final bool noResults;
@@ -1170,6 +1218,8 @@ class _SearchSheet extends StatelessWidget {
                 onChanged: onChanged,
                 onClear: onClear,
                 searching: searching,
+                listening: listening,
+                onToggleVoice: onToggleVoice,
               ),
               const SizedBox(height: 16),
               if (suggestions.isNotEmpty)
@@ -1492,6 +1542,8 @@ class _SearchBar extends StatelessWidget {
     required this.onChanged,
     required this.onClear,
     required this.searching,
+    required this.listening,
+    required this.onToggleVoice,
   });
 
   final TextEditingController controller;
@@ -1499,6 +1551,8 @@ class _SearchBar extends StatelessWidget {
   final ValueChanged<String> onChanged;
   final VoidCallback onClear;
   final bool searching;
+  final bool listening;
+  final VoidCallback onToggleVoice;
 
   @override
   Widget build(BuildContext context) {
@@ -1514,7 +1568,7 @@ class _SearchBar extends StatelessWidget {
         focusNode: focusNode,
         onChanged: onChanged,
         decoration: InputDecoration(
-          hintText: '¿A dónde quieres ir?',
+          hintText: listening ? 'Escuchando…' : '¿A dónde quieres ir?',
           prefixIcon: const Icon(Icons.search_rounded),
           suffixIcon: searching
               ? const Padding(
@@ -1530,7 +1584,16 @@ class _SearchBar extends StatelessWidget {
                   icon: const Icon(Icons.close_rounded),
                   onPressed: onClear,
                 )
-              : null,
+              : IconButton(
+                  icon: Icon(
+                    listening ? Icons.mic_rounded : Icons.mic_none_rounded,
+                    color: listening ? Colors.red : null,
+                  ),
+                  tooltip: listening
+                      ? 'Detener micrófono'
+                      : 'Buscar hablando',
+                  onPressed: onToggleVoice,
+                ),
           border: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 16,
