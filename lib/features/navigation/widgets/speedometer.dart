@@ -5,6 +5,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' show LatLng;
 import 'package:material_ui/material_ui.dart';
 
+import '../services/location_service.dart';
 import '../services/speed_limit_service.dart';
 
 /// Margen sobre el límite antes de considerarlo exceso real: el GPS del
@@ -39,12 +40,9 @@ class _SpeedometerState extends State<Speedometer> {
   @override
   void initState() {
     super.initState();
-    _positionSubscription = Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.best,
-        distanceFilter: 5,
-      ),
-    ).listen(_onPosition);
+    _positionSubscription = LocationService.instance.positionStream.listen(
+      _onPosition,
+    );
   }
 
   @override

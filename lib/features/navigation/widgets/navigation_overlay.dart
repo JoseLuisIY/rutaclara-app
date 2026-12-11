@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/lane_guide.dart';
 import '../models/route_result.dart';
+import '../services/location_service.dart';
 import '../services/route_progress.dart';
 import '../services/routing_service.dart';
 import 'lane_guide_bar.dart';
@@ -67,12 +68,7 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
     _route = widget.initialRoute;
     _tracker = RouteProgressTracker(_route);
     _tts.setLanguage('es-ES');
-    _positionSub = Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.best,
-        distanceFilter: 5,
-      ),
-    ).listen(_onPosition);
+    _positionSub = LocationService.instance.positionStream.listen(_onPosition);
   }
 
   @override

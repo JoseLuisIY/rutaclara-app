@@ -286,7 +286,16 @@ no guarda nada (no se pierde información, solo falta conectarlo).
     firmado correctamente; pendiente de prueba real en el Redmi
     (descargar una zona, poner el celular en modo avión y ver que el
     mapa de esa zona siga apareciendo).*
-  - [ ] **4c** — Optimización de rendimiento (60 fps, batería, <100 MB).
+  - [~] **4c** — Optimización de rendimiento (60 fps, batería, <100 MB).
+    Primer paso: el velocímetro, el aviso de radares/peajes y la
+    navegación en curso pedían cada uno su propia transmisión de GPS por
+    separado (3 veces el mismo trabajo). Ahora comparten una sola
+    (`LocationService`), así el GPS del teléfono se despierta menos veces
+    — menos batería y procesador gastados sin necesidad. *Compilado y
+    firmado correctamente; pendiente de notar la diferencia real en el
+    Redmi.* Quedan más pasos de esta fase (simplificar el cálculo de
+    posición en rutas largas durante la navegación, medir fps/batería
+    reales).
 - [ ] **Fase 5** — Pruebas en pistas reales del Callao y Lima, publicación
   en Google Play.
 

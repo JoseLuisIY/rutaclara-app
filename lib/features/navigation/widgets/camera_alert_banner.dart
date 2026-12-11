@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/camera_alert.dart';
 import '../services/camera_alerts_service.dart';
+import '../services/location_service.dart';
 
 /// Distancia a la que se avisa que hay un radar, cámara de semáforo o
 /// peaje adelante.
@@ -42,12 +43,9 @@ class _CameraAlertBannerState extends State<CameraAlertBanner> {
   @override
   void initState() {
     super.initState();
-    _positionSubscription = Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.best,
-        distanceFilter: 10,
-      ),
-    ).listen(_onPosition);
+    _positionSubscription = LocationService.instance.positionStream.listen(
+      _onPosition,
+    );
   }
 
   @override
