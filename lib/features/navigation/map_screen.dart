@@ -460,7 +460,14 @@ class _NavigationMapState extends State<_NavigationMap> {
       ),
     );
     if (type == null) return;
+    if (!context.mounted) return;
+    await _createReport(type, context);
+  }
 
+  /// Crea un reporte del tipo [type] en la posición GPS actual. Lo usan
+  /// tanto el botón de reportar como los comandos de voz durante la
+  /// navegación.
+  Future<void> _createReport(ReportType type, BuildContext context) async {
     try {
       final position = await Geolocator.getCurrentPosition();
       await _reportsService.create(
@@ -469,7 +476,7 @@ class _NavigationMapState extends State<_NavigationMap> {
       );
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Reporte enviado, gracias')),
+          SnackBar(content: Text('Reporte de "${type.label}" enviado, gracias')),
         );
       }
     } catch (_) {
@@ -1028,6 +1035,7 @@ class _NavigationMapState extends State<_NavigationMap> {
             onEnd: _stopNavigation,
             avoidLocations: _closedRoadLocations(),
             waypoints: [for (final stop in _stops) stop.location],
+            onReportRequested: (type) => _createReport(type, context),
           )
         else if (_routeOptions.isNotEmpty)
           Positioned(

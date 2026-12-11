@@ -6,11 +6,13 @@ import 'package:geolocator/geolocator.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/community_report.dart';
 import '../models/lane_guide.dart';
 import '../models/maneuver_step.dart';
 import '../models/route_result.dart';
 import '../services/route_progress.dart';
 import '../services/routing_service.dart';
+import '../services/speech_service.dart';
 import 'lane_guide_bar.dart';
 
 /// Distancias (en metros) a las que se avisa por voz la próxima maniobra,
@@ -29,6 +31,7 @@ class NavigationOverlay extends StatefulWidget {
     required this.onEnd,
     this.avoidLocations = const [],
     this.waypoints = const [],
+    required this.onReportRequested,
   });
 
   final RouteResult initialRoute;
@@ -45,6 +48,10 @@ class NavigationOverlay extends StatefulWidget {
   /// de nuevo aunque ya se haya pasado alguna (la ruta recalculada igual
   /// es válida, solo que podría no ser la más corta si eso pasa).
   final List<LatLng> waypoints;
+
+  /// Se llama cuando un comando de voz pide reportar un incidente
+  /// mientras se navega (ej. "reporta un hueco").
+  final ValueChanged<ReportType> onReportRequested;
 
   @override
   State<NavigationOverlay> createState() => _NavigationOverlayState();
@@ -63,7 +70,9 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
 
   final _routingService = RoutingService();
   final _tts = FlutterTts();
+  final _speechService = SpeechService();
   StreamSubscription<Position>? _positionSub;
+  bool _listeningCommand = false;
 
   late RouteResult _route;
   late RouteProgressTracker _tracker;
@@ -116,7 +125,81 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
   void dispose() {
     _positionSub?.cancel();
     _tts.stop();
+    if (_listeningCommand) _speechService.stop();
     super.dispose();
+  }
+
+  /// Toca el micrófono de comandos de voz: empieza (o detiene) a
+  /// escuchar una orden corta como "cancela ruta" o "reporta un hueco",
+  /// para no tener que tocar la pantalla mientras se maneja.
+  Future<void> _toggleVoiceCommand() async {
+    if (_listeningCommand) {
+      await _speechService.stop();
+      if (mounted) setState(() => _listeningCommand = false);
+      return;
+    }
+
+    final available = await _speechService.initialize();
+    if (!available) return;
+
+    if (mounted) setState(() => _listeningCommand = true);
+    var heard = '';
+    await _speechService.listen(
+      onResult: (text) => heard = text,
+      onDone: () {
+        if (mounted) setState(() => _listeningCommand = false);
+        _handleVoiceCommand(heard);
+      },
+    );
+  }
+
+  bool _containsAny(String text, List<String> keywords) =>
+      keywords.any((keyword) => text.contains(keyword));
+
+  ReportType? _matchReportType(String text) {
+    if (!_containsAny(text, ['reporta', 'reportar', 'avisa', 'hay'])) {
+      return null;
+    }
+    if (text.contains('hueco')) return ReportType.pothole;
+    if (_containsAny(text, ['trafico', 'tráfico'])) return ReportType.traffic;
+    if (text.contains('accidente')) return ReportType.accident;
+    if (_containsAny(text, ['policia', 'policía'])) return ReportType.police;
+    if (_containsAny(text, ['cerrada', 'cerrado'])) return ReportType.closedRoad;
+    if (_containsAny(text, ['averiado', 'varado'])) {
+      return ReportType.vehicleBreakdown;
+    }
+    if (text.contains('animal')) return ReportType.animalOnRoad;
+    if (text.contains('objeto')) return ReportType.objectOnRoad;
+    return null;
+  }
+
+  void _handleVoiceCommand(String text) {
+    final normalized = text.toLowerCase();
+    if (normalized.isEmpty) return;
+
+    if (_containsAny(normalized, [
+      'cancela',
+      'cancelar',
+      'termina',
+      'terminar',
+      'detener',
+      'salir',
+    ])) {
+      widget.onEnd();
+      return;
+    }
+
+    final reportType = _matchReportType(normalized);
+    if (reportType != null) {
+      widget.onReportRequested(reportType);
+      return;
+    }
+
+    if (mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('No entendí: "$text"')));
+    }
   }
 
   Future<void> _onPosition(Position position) async {
@@ -338,6 +421,21 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
                     ],
                   ],
                 ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          bottom: 24,
+          left: 16,
+          child: SafeArea(
+            child: FloatingActionButton(
+              heroTag: 'voice_command',
+              onPressed: _toggleVoiceCommand,
+              backgroundColor: _listeningCommand ? Colors.red : null,
+              tooltip: 'Decir un comando (ej. "reporta un hueco")',
+              child: Icon(
+                _listeningCommand ? Icons.mic_rounded : Icons.mic_none_rounded,
               ),
             ),
           ),

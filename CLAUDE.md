@@ -345,6 +345,22 @@ no guarda nada (no se pierde información, solo falta conectarlo).
     correctamente; pendiente de prueba real en el Redmi, en una zona con
     óvalo o intercambio vial (ej. óvalos de Lima, intercambios de la Vía
     Expresa).*
+
+    Además: **comandos de voz durante la navegación**. Mientras se
+    navega aparece un ícono de micrófono (abajo a la izquierda, al lado
+    de "Terminar"); al tocarlo y decir una orden corta, la app la
+    ejecuta sin tocar la pantalla más: "cancela ruta" / "termina" /
+    "salir" termina la navegación igual que el botón rojo; "reporta un
+    hueco" / "reporta tráfico" / "reporta accidente" / "reporta
+    policía" / "reporta vía cerrada" / "reporta vehículo averiado" /
+    "reporta animal" / "reporta objeto" manda ese reporte con la
+    posición GPS actual, igual que el botón de reportar (que mientras se
+    navega estaba oculto, porque tocar la pantalla manejando no es
+    seguro). Reconoce frases con esas palabras clave en cualquier orden,
+    no una frase exacta. No es un micrófono "siempre escuchando" (eso
+    gastaría mucha batería y podría confundir conversaciones o la radio
+    del auto con comandos): hay que tocar el ícono cada vez antes de
+    hablar, igual que el buscador por voz.
 - [~] **Fase 3** — Reportes de la comunidad + alertas de lugares cerrados.
   - [~] **3a** — Botón de reportar (ícono de alerta, estilo Waze) abre una
     hoja para elegir Tráfico / Accidente / Policía / Hueco / Vía cerrada /
