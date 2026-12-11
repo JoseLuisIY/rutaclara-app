@@ -20,7 +20,11 @@ if (hasCiSigning) {
 
 android {
     namespace = "com.rutaclara.rutaclara"
-    compileSdk = flutter.compileSdkVersion
+    // El plugin permission_handler_android exige compilar contra la API 37
+    // o superior; Flutter todavía trae 36 por defecto, así que se fija a
+    // mano (es solo la API contra la que se compila, no afecta qué
+    // celulares pueden instalar la app: eso lo decide minSdk).
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
