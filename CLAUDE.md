@@ -46,6 +46,18 @@ cuando lleguemos a navegación en curso, hace falta foreground service +
 notificación persistente, y explicarle al usuario qué permisos activar
 (inicio automático, sin restricción de batería, ubicación "permitir siempre").
 
+**[x] Ya construido** (Fase 4c): mientras se navega, el GPS corre como
+servicio en primer plano con una notificación fija ("RutaClara está
+navegando"), para que Android (y HyperOS en particular) no mate la
+navegación al apagar la pantalla o cambiar de app. Esto solo se activa
+durante la navegación — el resto del tiempo (solo viendo el mapa) no hay
+servicio en primer plano ni notificación. Pendiente de confirmar en el
+Redmi: que la navegación (voz, cámara, carriles) siga funcionando con la
+pantalla apagada. Si en HyperOS se sigue cortando, falta explicarle al
+usuario cómo activar "inicio automático" y quitarle la restricción de
+batería a RutaClara (eso ya no se puede hacer solo con código, es un
+ajuste manual del celular).
+
 ## Zona piloto y expansión
 
 Callao → Lima Metropolitana → todo Perú → internacional.
@@ -72,6 +84,7 @@ Callao → Lima Metropolitana → todo Perú → internacional.
 | Radares/cámaras/peajes | Overpass API (consulta de datos de OSM) | Gratis, sin key; mismos tags que usa toda la comunidad OSM |
 | Backend de reportes | Supabase (plan gratis) | Postgres con API REST automática, sin SDK ni servidor propio |
 | GPS | `geolocator` | Multiplataforma, maneja permisos Android/iOS |
+| Permiso de notificaciones (Android 13+) | `permission_handler` | Para que se vea la notificación fija del servicio en primer plano durante la navegación |
 | Compartir viaje | `share_plus` | Abre el menú nativo de compartir (WhatsApp y otros), sin integrarse a ningún servicio de pago |
 | Voz (guía de carriles/maniobras) | `flutter_tts` | Usa el motor de texto a voz que ya trae el teléfono, sin servidor ni costo |
 | CI/CD | GitHub Actions (`build-apk.yml`) | Compila, analiza, testea y publica el APK en cada push |

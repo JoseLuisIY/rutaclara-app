@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:geolocator/geolocator.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'map_style.dart';
@@ -672,8 +674,14 @@ class _NavigationMapState extends State<_NavigationMap> {
     _drawRoutes(destination, _routeOptions, index);
   }
 
-  void _startNavigation() {
+  Future<void> _startNavigation() async {
     if (_destination == null || _routeOptions.isEmpty) return;
+    // En Android 13+ hace falta este permiso para que se vea la
+    // notificación fija del servicio en primer plano (sin eso, HyperOS y
+    // otros Android pueden matar la navegación al apagar la pantalla).
+    if (Platform.isAndroid) {
+      await Permission.notification.request();
+    }
     setState(() => _navigating = true);
   }
 

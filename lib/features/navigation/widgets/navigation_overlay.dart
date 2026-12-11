@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:geolocator/geolocator.dart';
@@ -7,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/lane_guide.dart';
 import '../models/route_result.dart';
-import '../services/location_service.dart';
 import '../services/route_progress.dart';
 import '../services/routing_service.dart';
 import 'lane_guide_bar.dart';
@@ -68,7 +68,34 @@ class _NavigationOverlayState extends State<NavigationOverlay> {
     _route = widget.initialRoute;
     _tracker = RouteProgressTracker(_route);
     _tts.setLanguage('es-ES');
-    _positionSub = LocationService.instance.positionStream.listen(_onPosition);
+    // Esta transmisión de GPS es aparte de la compartida (LocationService):
+    // solo mientras se navega necesita un servicio en primer plano con
+    // notificación fija, para que HyperOS (y Android en general) no mate
+    // la navegación al apagar la pantalla o cambiar de app.
+    _positionSub = Geolocator.getPositionStream(
+      locationSettings: _navigationLocationSettings(),
+    ).listen(_onPosition);
+  }
+
+  LocationSettings _navigationLocationSettings() {
+    if (Platform.isAndroid) {
+      return AndroidSettings(
+        accuracy: LocationAccuracy.best,
+        distanceFilter: 5,
+        intervalDuration: const Duration(seconds: 2),
+        foregroundNotificationConfig: const ForegroundNotificationConfig(
+          notificationTitle: 'RutaClara está navegando',
+          notificationText: 'Toca para volver a la navegación',
+          notificationChannelName: 'Navegación en curso',
+          enableWakeLock: true,
+          setOngoing: true,
+        ),
+      );
+    }
+    return const LocationSettings(
+      accuracy: LocationAccuracy.best,
+      distanceFilter: 5,
+    );
   }
 
   @override
