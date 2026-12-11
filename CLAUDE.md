@@ -230,6 +230,24 @@ no guarda nada (no se pierde información, solo falta conectarlo).
     una salida futura con aviso, no construido). *Probado y confirmado
     en el Redmi (falta reprobar el rediseño del buscador y estos
     últimos ajustes).*
+
+    Además, de la función 9: **punto de partida editable**. Arriba del
+    buscador hay una fila "Tu ubicación" (como en Waze/Google Maps); al
+    tocarla se puede buscar y elegir otro punto de partida en vez del
+    GPS actual, útil para planear una ruta sin estar ahí todavía. Si se
+    elige otro punto, la tarjeta de ruta queda en modo "vista previa"
+    (no deja tocar "Iniciar", porque navegar de verdad necesita que el
+    usuario esté parado en el punto de partida) hasta que se vuelva a
+    "Tu ubicación" con la "x". Se probó también **modo auto/moto/taxi**
+    (Valhalla sí tiene esos 3 perfiles de ruteo) contra rutas reales en
+    Lima y dan exactamente el mismo resultado: OpenStreetMap en Perú
+    todavía no tiene etiquetado qué vías prohíben motos o cuáles tienen
+    reglas distintas para taxis, así que un selector de modo no
+    cambiaría nada en la práctica todavía — mismo patrón de vacío de
+    datos que ya vimos con `turn:lanes`/`maxspeed`/`opening_hours`; se
+    retoma si la comunidad de OSM completa esos tags. Quedan
+    **paradas intermedias** (varias ruta aún no soportan más de un
+    destino) como lo único de la función 9 sin construir.
   - [~] **1c** — Velocímetro con límite de la vía (maxspeed de OSM, vía
     `/locate` de Valhalla). Rojo + vibración si se excede. Además, aviso
     de radares de velocidad, cámaras de semáforo y peajes cercanos (datos

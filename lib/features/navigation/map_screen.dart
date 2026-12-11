@@ -156,6 +156,11 @@ class _NavigationMapState extends State<_NavigationMap> {
   _FavoriteKey? _pickingFavorite;
   LatLng? _myLocation;
 
+  /// Si no es null, la ruta se calcula desde aquí en vez de la posición
+  /// GPS actual (punto de partida editable, función 9 del producto).
+  PlaceSuggestion? _originOverride;
+  bool _pickingOrigin = false;
+
   @override
   void initState() {
     super.initState();
@@ -250,7 +255,40 @@ class _NavigationMapState extends State<_NavigationMap> {
       setState(() => _pickingFavorite = null);
       await _saveFavorite(pickingFavorite, suggestion);
     }
+    if (_pickingOrigin) {
+      _searchController.clear();
+      _searchFocusNode.unfocus();
+      setState(() {
+        _pickingOrigin = false;
+        _originOverride = suggestion;
+      });
+      return;
+    }
     await _startRouteTo(suggestion);
+  }
+
+  /// Toca la fila "Desde: ..." arriba del buscador: abre la búsqueda para
+  /// elegir un punto de partida distinto al GPS actual (o cancela si ya
+  /// se estaba eligiendo uno).
+  void _toggleOriginPicking() {
+    if (_pickingOrigin) {
+      setState(() => _pickingOrigin = false);
+      return;
+    }
+    _searchController.clear();
+    setState(() {
+      _suggestions = const [];
+      _pickingOrigin = true;
+    });
+    _searchFocusNode.requestFocus();
+  }
+
+  /// Vuelve a usar la posición GPS actual como punto de partida.
+  void _resetOriginToGps() {
+    setState(() {
+      _originOverride = null;
+      _pickingOrigin = false;
+    });
   }
 
   /// Se llama al tocar un acceso rápido ya guardado (va directo) o uno
@@ -396,8 +434,14 @@ class _NavigationMapState extends State<_NavigationMap> {
     _searchFocusNode.unfocus();
 
     try {
-      final position = await Geolocator.getCurrentPosition();
-      final origin = LatLng(position.latitude, position.longitude);
+      final overriddenOrigin = _originOverride;
+      final LatLng origin;
+      if (overriddenOrigin != null) {
+        origin = overriddenOrigin.location;
+      } else {
+        final position = await Geolocator.getCurrentPosition();
+        origin = LatLng(position.latitude, position.longitude);
+      }
       final routes = await _routingService.getRoutes(
         origin,
         destination.location,
@@ -896,6 +940,7 @@ class _NavigationMapState extends State<_NavigationMap> {
               onClose: _clearSearch,
               destinationName: _searchController.text,
               destination: _destination!,
+              previewFromOtherOrigin: _originOverride != null,
             ),
           )
         else
@@ -909,6 +954,10 @@ class _NavigationMapState extends State<_NavigationMap> {
             searchFailed: _searchFailed,
             noResults: _noResults,
             onSuggestionTap: _onSuggestionTap,
+            originName: _originOverride?.name,
+            pickingOrigin: _pickingOrigin,
+            onEditOrigin: _toggleOriginPicking,
+            onResetOrigin: _resetOriginToGps,
             home: _home,
             work: _work,
             university: _university,
@@ -942,6 +991,10 @@ class _SearchSheet extends StatelessWidget {
     required this.onFavoriteTap,
     required this.recents,
     required this.myLocation,
+    required this.originName,
+    required this.pickingOrigin,
+    required this.onEditOrigin,
+    required this.onResetOrigin,
   });
 
   final TextEditingController controller;
@@ -963,6 +1016,13 @@ class _SearchSheet extends StatelessWidget {
   /// Posición aproximada del usuario, para mostrar a cuántos km está cada
   /// resultado (null si todavía no se consiguió).
   final LatLng? myLocation;
+
+  /// Nombre del punto de partida elegido a mano, o null si se usa la
+  /// posición GPS actual (punto de partida editable, función 9).
+  final String? originName;
+  final bool pickingOrigin;
+  final VoidCallback onEditOrigin;
+  final VoidCallback onResetOrigin;
 
   /// Distancia en línea recta hasta [place], formateada como Waze
   /// ("850 m" o "6.4 km"), o null si no hay posición del usuario aún.
@@ -1014,6 +1074,20 @@ class _SearchSheet extends StatelessWidget {
                     '"${_favoriteLabel(pickingFavorite!)}"',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
+                ),
+              if (pickingOrigin)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'Busca y elige tu punto de partida',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                )
+              else
+                _OriginRow(
+                  originName: originName,
+                  onTap: onEditOrigin,
+                  onReset: onResetOrigin,
                 ),
               _SearchBar(
                 controller: controller,
@@ -1093,6 +1167,67 @@ class _SearchSheet extends StatelessWidget {
       style: Theme.of(
         context,
       ).textTheme.bodyMedium?.copyWith(color: Colors.black54),
+    );
+  }
+}
+
+/// Fila "Desde: ..." arriba del buscador, para elegir un punto de partida
+/// distinto a la posición GPS actual (editable, estilo Waze/Google Maps).
+class _OriginRow extends StatelessWidget {
+  const _OriginRow({
+    required this.originName,
+    required this.onTap,
+    required this.onReset,
+  });
+
+  final String? originName;
+  final VoidCallback onTap;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.radio_button_checked_rounded,
+                size: 16,
+                color: Colors.blue,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  originName ?? 'Tu ubicación',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+              if (originName != null)
+                IconButton(
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  tooltip: 'Usar mi ubicación actual',
+                  onPressed: onReset,
+                )
+              else
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12),
+                  child: Icon(
+                    Icons.edit_outlined,
+                    size: 16,
+                    color: Colors.black45,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1321,6 +1456,7 @@ class _EtaCard extends StatelessWidget {
     required this.onClose,
     required this.destinationName,
     required this.destination,
+    required this.previewFromOtherOrigin,
   });
 
   final List<RouteResult> routes;
@@ -1330,6 +1466,11 @@ class _EtaCard extends StatelessWidget {
   final VoidCallback onClose;
   final String destinationName;
   final LatLng destination;
+
+  /// Si la ruta se calculó desde un punto de partida elegido a mano (no
+  /// desde el GPS actual): ahí solo mostramos una vista previa, no se
+  /// puede "Iniciar" navegación porque el usuario no está parado ahí.
+  final bool previewFromOtherOrigin;
 
   @override
   Widget build(BuildContext context) {
@@ -1443,11 +1584,35 @@ class _EtaCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 12),
+              if (previewFromOtherOrigin)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.info_outline_rounded,
+                        size: 16,
+                        color: Colors.black54,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Vista previa desde otro punto de partida: '
+                          'vuelve a "Tu ubicación" para poder navegar.',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: Colors.black54),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               Row(
                 children: [
                   Expanded(
                     child: FilledButton.icon(
-                      onPressed: onStartNavigation,
+                      onPressed: previewFromOtherOrigin
+                          ? null
+                          : onStartNavigation,
                       icon: const Icon(Icons.navigation_rounded),
                       label: const Text('Iniciar'),
                     ),
