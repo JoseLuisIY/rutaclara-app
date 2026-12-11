@@ -6,6 +6,7 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'map_style.dart';
 import 'models/community_report.dart';
 import 'models/place_suggestion.dart';
 import 'models/route_result.dart';
@@ -15,13 +16,8 @@ import 'services/reports_service.dart';
 import 'services/routing_service.dart';
 import 'widgets/camera_alert_banner.dart';
 import 'widgets/navigation_overlay.dart';
+import 'widgets/offline_maps_sheet.dart';
 import 'widgets/speedometer.dart';
-
-/// Estilo de mapa gratuito, sin API key, provisto por OpenFreeMap.
-/// https://openfreemap.org — sin límite de uso, ideal para la regla
-/// "cero pagos" del proyecto. "bright" tiene colores más vivos (parecido
-/// a Google Maps) que el "liberty" por defecto, más gris/neutro.
-const _mapStyleUrl = 'https://tiles.openfreemap.org/styles/bright';
 
 /// Centro del Callao, usado como posición inicial mientras se obtiene el GPS.
 const _callaoFallback = LatLng(-12.0565, -77.1181);
@@ -275,6 +271,18 @@ class _NavigationMapState extends State<_NavigationMap> {
     if (confirmed == true) {
       SystemNavigator.pop();
     }
+  }
+
+  /// Menú → "Mapas sin conexión": abre la hoja para descargar/borrar
+  /// zonas del mapa para usarlas sin internet.
+  void _openOfflineMapsSheet(BuildContext context) {
+    final controller = _mapController;
+    if (controller == null) return;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => OfflineMapsSheet(mapController: controller),
+    );
   }
 
   /// Abre la hoja para reportar un incidente (tráfico, accidente, policía,
@@ -732,7 +740,7 @@ class _NavigationMapState extends State<_NavigationMap> {
     return Stack(
       children: [
         MapLibreMap(
-          styleString: _mapStyleUrl,
+          styleString: mapStyleUrl,
           initialCameraPosition: const CameraPosition(
             target: _callaoFallback,
             zoom: 16,
@@ -779,9 +787,18 @@ class _NavigationMapState extends State<_NavigationMap> {
                       child: PopupMenuButton<String>(
                         icon: const Icon(Icons.menu_rounded, color: Colors.black87),
                         onSelected: (value) {
-                          if (value == 'apagar') _confirmExit(context);
+                          switch (value) {
+                            case 'offline':
+                              _openOfflineMapsSheet(context);
+                            case 'apagar':
+                              _confirmExit(context);
+                          }
                         },
                         itemBuilder: (context) => const [
+                          PopupMenuItem(
+                            value: 'offline',
+                            child: Text('Mapas sin conexión'),
+                          ),
                           PopupMenuItem(value: 'apagar', child: Text('Apagar')),
                         ],
                       ),

@@ -277,7 +277,15 @@ no guarda nada (no se pierde información, solo falta conectarlo).
     usuario tenga) con el destino, la hora estimada de llegada y un link
     de Google Maps al punto. *Compilado y firmado correctamente;
     pendiente de prueba real en el Redmi.*
-  - [ ] **4b** — Mapas offline.
+  - [x] **4b** — Mapas offline: en el menú (☰) → "Mapas sin conexión" se
+    puede descargar la zona que se ve en ese momento en el mapa (acercando
+    o alejando antes de descargar para elegir cuánta área guardar), con
+    nombre y barra de progreso, y borrar zonas ya guardadas. Usa el
+    manejador de mapas sin conexión que ya trae MapLibre (mismos tiles
+    gratis de OpenFreeMap, guardados en el teléfono). *Compilado y
+    firmado correctamente; pendiente de prueba real en el Redmi
+    (descargar una zona, poner el celular en modo avión y ver que el
+    mapa de esa zona siga apareciendo).*
   - [ ] **4c** — Optimización de rendimiento (60 fps, batería, <100 MB).
 - [ ] **Fase 5** — Pruebas en pistas reales del Callao y Lima, publicación
   en Google Play.
