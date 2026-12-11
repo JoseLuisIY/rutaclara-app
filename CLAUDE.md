@@ -215,8 +215,21 @@ no guarda nada (no se pierde información, solo falta conectarlo).
     su chip o su línea gris en el mapa. Rediseño del buscador como hoja
     deslizable (estilo Waze) con accesos rápidos **Casa / Trabajo /
     Universidad** (se guardan en el celular, sin servidor) e historial de
-    **Recientes**. *Probado y confirmado en el Redmi (falta reprobar el
-    rediseño del buscador).*
+    **Recientes**. Ajustes para acercarse más a Waze (comparando
+    capturas reales de la app): cada sugerencia y cada reciente muestra
+    la distancia en línea recta hasta ahí ("850 m" / "6.4 km", usando una
+    sola lectura de GPS de baja precisión, sin gastar batería de más); la
+    tarjeta de ruta ahora muestra la duración bien grande con la
+    distancia al costado, la etiqueta "Mejor ruta" en la más rápida, y el
+    resumen "Por Av. X, Av. Y" con las vías por donde más se avanza
+    (viene del mismo dato de Valhalla que ya se pedía, sin llamadas de
+    red nuevas). Quedan pendientes de Waze, porque necesitan datos o
+    funciones que aún no existen: el tag "Peligro" (requiere tráfico en
+    vivo, que Waze tiene porque usa la posición de millones de usuarios;
+    nosotros no tenemos ese dato todavía) y "Salir más tarde" (programar
+    una salida futura con aviso, no construido). *Probado y confirmado
+    en el Redmi (falta reprobar el rediseño del buscador y estos
+    últimos ajustes).*
   - [~] **1c** — Velocímetro con límite de la vía (maxspeed de OSM, vía
     `/locate` de Valhalla). Rojo + vibración si se excede. Además, aviso
     de radares de velocidad, cámaras de semáforo y peajes cercanos (datos

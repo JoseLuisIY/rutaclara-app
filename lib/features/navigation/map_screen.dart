@@ -154,11 +154,34 @@ class _NavigationMapState extends State<_NavigationMap> {
   PlaceSuggestion? _university;
   List<PlaceSuggestion> _recents = const [];
   _FavoriteKey? _pickingFavorite;
+  LatLng? _myLocation;
 
   @override
   void initState() {
     super.initState();
     _loadFavorites();
+    _loadMyLocationForDistances();
+  }
+
+  /// Posición aproximada del usuario, solo para mostrar "a cuántos km"
+  /// está cada resultado de búsqueda (estilo Waze). Una sola lectura, no
+  /// una transmisión en vivo: no hace falta más precisión para esto.
+  Future<void> _loadMyLocationForDistances() async {
+    try {
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.low,
+        ),
+      );
+      if (mounted) {
+        setState(
+          () => _myLocation = LatLng(position.latitude, position.longitude),
+        );
+      }
+    } catch (_) {
+      // Sin ubicación todavía: la lista de búsqueda simplemente no
+      // muestra distancia hasta que se consiga.
+    }
   }
 
   @override
@@ -892,6 +915,7 @@ class _NavigationMapState extends State<_NavigationMap> {
             pickingFavorite: _pickingFavorite,
             onFavoriteTap: _onFavoriteTap,
             recents: _recents,
+            myLocation: _myLocation,
           ),
       ],
     );
@@ -917,6 +941,7 @@ class _SearchSheet extends StatelessWidget {
     required this.pickingFavorite,
     required this.onFavoriteTap,
     required this.recents,
+    required this.myLocation,
   });
 
   final TextEditingController controller;
@@ -934,6 +959,25 @@ class _SearchSheet extends StatelessWidget {
   final _FavoriteKey? pickingFavorite;
   final ValueChanged<_FavoriteKey> onFavoriteTap;
   final List<PlaceSuggestion> recents;
+
+  /// Posición aproximada del usuario, para mostrar a cuántos km está cada
+  /// resultado (null si todavía no se consiguió).
+  final LatLng? myLocation;
+
+  /// Distancia en línea recta hasta [place], formateada como Waze
+  /// ("850 m" o "6.4 km"), o null si no hay posición del usuario aún.
+  String? _distanceTo(PlaceSuggestion place) {
+    final from = myLocation;
+    if (from == null) return null;
+    final meters = Geolocator.distanceBetween(
+      from.latitude,
+      from.longitude,
+      place.location.latitude,
+      place.location.longitude,
+    );
+    if (meters < 1000) return '${meters.round()} m';
+    return '${(meters / 1000).toStringAsFixed(1)} km';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -984,6 +1028,7 @@ class _SearchSheet extends StatelessWidget {
                   (suggestion) => ListTile(
                     leading: const Icon(Icons.place_outlined),
                     title: Text(suggestion.name, maxLines: 2),
+                    trailing: _buildDistanceLabel(context, suggestion),
                     onTap: () => onSuggestionTap(suggestion),
                   ),
                 )
@@ -1021,6 +1066,7 @@ class _SearchSheet extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
+                      trailing: _buildDistanceLabel(context, recent),
                       onTap: () => onSuggestionTap(recent),
                     ),
                   ),
@@ -1038,6 +1084,17 @@ class _SearchSheet extends StatelessWidget {
     _FavoriteKey.work => 'Trabajo',
     _FavoriteKey.university => 'Universidad',
   };
+
+  Widget? _buildDistanceLabel(BuildContext context, PlaceSuggestion place) {
+    final distance = _distanceTo(place);
+    if (distance == null) return null;
+    return Text(
+      distance,
+      style: Theme.of(
+        context,
+      ).textTheme.bodyMedium?.copyWith(color: Colors.black54),
+    );
+  }
 }
 
 class _FavoritesRow extends StatelessWidget {
@@ -1314,13 +1371,74 @@ class _EtaCard extends StatelessWidget {
                 const SizedBox(height: 12),
               ],
               Row(
+                crossAxisAlignment: .start,
                 mainAxisAlignment: .spaceBetween,
                 children: [
-                  _EtaStat(label: 'Llegada', value: '$hh:$mm'),
-                  _EtaStat(label: 'Duración', value: '$minutes min'),
-                  _EtaStat(
-                    label: 'Distancia',
-                    value: '${route.distanceKm.toStringAsFixed(1)} km',
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: .start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              '$minutes min',
+                              style: Theme.of(context).textTheme.headlineSmall
+                                  ?.copyWith(fontWeight: FontWeight.bold),
+                            ),
+                            if (routes.length > 1 && selectedIndex == 0) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.primaryContainer,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  'Mejor ruta',
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onPrimaryContainer,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        if (route.mainRoadNames.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              'Por ${route.mainRoadNames.join(", ")}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: Colors.black54),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Column(
+                    crossAxisAlignment: .end,
+                    children: [
+                      Text(
+                        '${route.distanceKm.toStringAsFixed(1)} km',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      Text(
+                        'Llega $hh:$mm',
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: Colors.black54),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -1389,22 +1507,6 @@ class _RouteOptionsRow extends StatelessWidget {
   }
 }
 
-class _EtaStat extends StatelessWidget {
-  const _EtaStat({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(value, style: Theme.of(context).textTheme.titleMedium),
-        Text(label, style: Theme.of(context).textTheme.bodySmall),
-      ],
-    );
-  }
-}
 
 class _PermissionMessage extends StatelessWidget {
   const _PermissionMessage({

@@ -77,6 +77,11 @@ class RoutingService {
           instruction: (m as Map<String, dynamic>)['instruction'] as String,
           beginShapeIndex: m['begin_shape_index'] as int,
           type: m['type'] as int,
+          streetNames: [
+            for (final name in (m['street_names'] as List? ?? const []))
+              name as String,
+          ],
+          lengthKm: (m['length'] as num? ?? 0).toDouble(),
           lanes: [
             for (final l in (m['lanes'] as List? ?? const []))
               LaneGuide(

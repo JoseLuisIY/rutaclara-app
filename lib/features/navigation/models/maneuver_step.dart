@@ -8,6 +8,8 @@ class ManeuverStep {
     required this.beginShapeIndex,
     required this.type,
     this.lanes = const [],
+    this.streetNames = const [],
+    this.lengthKm = 0,
   });
 
   final String instruction;
@@ -23,6 +25,13 @@ class ManeuverStep {
   /// Carriles de la vía justo antes de esta maniobra (vacío si OSM no
   /// tiene `turn:lanes` etiquetado en esa vía).
   final List<LaneGuide> lanes;
+
+  /// Nombre(s) de la vía por la que se avanza en esta maniobra (vacío si
+  /// OSM no tiene nombre en ese tramo).
+  final List<String> streetNames;
+
+  /// Qué tan largo es este tramo de la ruta, en kilómetros.
+  final double lengthKm;
 }
 
 /// Tipos de maniobra de Valhalla que corresponden a cruces complicados:
